@@ -1,0 +1,25 @@
+PureWave — Attribution & Credits
+================================
+
+PureWave is free, open-source software licensed under the GNU General Public License v3.0 (GPL-3.0).
+See the LICENSE file in the repository root for the full license text.
+
+Upstream Foundation
+-------------------
+- Mochy Music by realidkroo (https://github.com/realidkroo/mochy-music)
+  PureWave is a fork of Mochy Music, modified and rebranded for Android, Web, and Desktop.
+- ViviMusic by vivizzz007Z (https://github.com/vivizzz007/vivi-music)
+  Upstream base that Mochy Music is built upon.
+- Metrolist by MetrolistGroup (https://github.com/MetrolistGroup/Metrolist)
+  Core Android framework foundation.
+
+Streaming, Metadata & Lyrics Backends
+-------------------------------------
+- Monochrome (https://github.com/monochrome-music/monochrome) — FLAC lossless streams
+- InnerTubeX (https://github.com/MetrolistGroup/innertubex) — YouTube stream extraction
+- JioSaavn — AAC audio catalog
+- ArchiveTune (https://github.com/rukamori/ArchiveTune) — Design & inspiration
+- AutoEq (https://autoeq.app) — Equalizer database
+- Kurl (https://github.com/johnshields/kurl) — Share link resolver
+- Redomi (https://github.com/acszo/Redomi) — Cross-service track lookup
+- SimpMusic, LRCLib, lrc.red, LyricsPlus, Better Lyrics API, Unison Lyrics — Lyrics APIs

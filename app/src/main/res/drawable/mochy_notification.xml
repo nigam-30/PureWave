@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PureWave notification bar icon: Vinyl Wave (alpha only) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:pathData="M256,92 A164,164 0 1,0 256,420 A164,164 0 1,0 256,92 Z"
+        android:fillColor="#00000000"
+        android:strokeWidth="30"
+        android:strokeColor="#FFFFFFFF" />
+    <path
+        android:pathData="M256,208 A48,48 0 1,0 256,304 A48,48 0 1,0 256,208 Z"
+        android:fillColor="#00000000"
+        android:strokeWidth="22"
+        android:strokeColor="#FFFFFFFF" />
+    <path
+        android:pathData="M56,256 C116,256 136,174 188,174 C240,174 240,338 292,338 C344,338 366,256 456,256"
+        android:fillColor="#00000000"
+        android:strokeWidth="36"
+        android:strokeLineCap="round"
+        android:strokeColor="#FFFFFFFF" />
+</vector>

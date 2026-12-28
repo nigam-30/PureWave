@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PureWave adaptive launcher foreground: Vinyl Wave -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:scaleX="0.72"
+        android:scaleY="0.72">
+        <!-- Outer vinyl disc -->
+        <path
+            android:pathData="M256,98 A158,158 0 1,0 256,414 A158,158 0 1,0 256,98 Z"
+            android:strokeWidth="4"
+            android:strokeColor="#4094A3B8">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="98"
+                    android:startY="98"
+                    android:endX="414"
+                    android:endY="414">
+                    <item android:offset="0" android:color="#FF334155" />
+                    <item android:offset="0.5" android:color="#FF0F172A" />
+                    <item android:offset="1" android:color="#FF312E81" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Subtle vinyl grooves -->
+        <path
+            android:pathData="M256,134 A122,122 0 1,0 256,378 A122,122 0 1,0 256,134 Z"
+            android:fillColor="#00000000"
+            android:strokeWidth="2.5"
+            android:strokeColor="#18FFFFFF" />
+        <path
+            android:pathData="M256,162 A94,94 0 1,0 256,350 A94,94 0 1,0 256,162 Z"
+            android:fillColor="#00000000"
+            android:strokeWidth="2.5"
+            android:strokeColor="#18FFFFFF" />
+        <!-- Inner spindle hole -->
+        <path
+            android:pathData="M256,210 A46,46 0 1,0 256,302 A46,46 0 1,0 256,210 Z"
+            android:fillColor="#FF0B0B14"
+            android:strokeWidth="3.5"
+            android:strokeColor="#80A78BFA" />
+        <!-- Slicing PureWave ribbon -->
+        <path
+            android:pathData="M68,256 C122,256 138,178 188,178 C238,178 240,334 290,334 C340,334 362,256 444,256"
+            android:fillColor="#00000000"
+            android:strokeWidth="26"
+            android:strokeLineCap="round">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="68"
+                    android:startY="256"
+                    android:endX="444"
+                    android:endY="256">
+                    <item android:offset="0" android:color="#FFA78BFA" />
+                    <item android:offset="0.5" android:color="#FFFFFFFF" />
+                    <item android:offset="1" android:color="#FF38BDF8" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

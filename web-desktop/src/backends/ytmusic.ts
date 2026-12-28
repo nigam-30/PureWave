@@ -1,0 +1,130 @@
+import type { Track } from './types';
+
+// YouTube Music InnerTube WEB_REMIX search (catalog only; playback resolves to Monochrome FLAC / JioSaavn AAC)
+const YTM_SEARCH_URL = import.meta.env.DEV
+  ? '/proxy/ytmusic/youtubei/v1/search?prettyPrint=false'
+  : 'https://music.youtube.com/youtubei/v1/search?prettyPrint=false';
+
+const SONGS_FILTER_PARAMS = 'EgWKAQIIAWoMEAMQBBAJEAoQBRAREBA=';
+
+interface TextRun {
+  text?: string;
+}
+
+interface FlexColumn {
+  musicResponsiveListItemFlexColumnRenderer?: {
+    text?: { runs?: TextRun[] };
+  };
+}
+
+interface YtListItem {
+  musicResponsiveListItemRenderer?: {
+    playlistItemData?: { videoId?: string };
+    flexColumns?: FlexColumn[];
+    thumbnail?: {
+      musicThumbnailRenderer?: {
+        thumbnail?: { thumbnails?: Array<{ url?: string }> };
+      };
+    };
+  };
+}
+
+function parseDurationSec(raw: string): number | undefined {
+  const parts = raw.trim().split(':').map(Number);
+  if (parts.some((n) => !Number.isFinite(n))) return undefined;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return undefined;
+}
+
+function upgradeThumb(url?: string): string | undefined {
+  if (!url) return undefined;
+  return url.replace(/=w\d+-h\d+-l\d+/i, '=w544-h544-l90');
+}
+
+export async function searchYouTubeMusic(query: string, limit = 15): Promise<Track[]> {
+  const body = {
+    context: {
+      client: {
+        clientName: 'WEB_REMIX',
+        clientVersion: '1.20250101.01.00',
+        hl: 'en',
+        gl: 'IN',
+      },
+    },
+    query: query.trim(),
+    params: SONGS_FILTER_PARAMS,
+  };
+
+  const res = await fetch(YTM_SEARCH_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(`YouTube Music returned HTTP ${res.status}`);
+  }
+
+  const json = (await res.json()) as {
+    contents?: {
+      tabbedSearchResultsRenderer?: {
+        tabs?: Array<{
+          tabRenderer?: {
+            content?: {
+              sectionListRenderer?: {
+                contents?: Array<{
+                  musicShelfRenderer?: { contents?: YtListItem[] };
+                }>;
+              };
+            };
+          };
+        }>;
+      };
+    };
+  };
+
+  const sections =
+    json?.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer
+      ?.contents ?? [];
+  const shelf = sections.find((s) => s.musicShelfRenderer)?.musicShelfRenderer;
+  const items = shelf?.contents ?? [];
+
+  return items.slice(0, limit).flatMap((entry) => {
+    const renderer = entry.musicResponsiveListItemRenderer;
+    const videoId = renderer?.playlistItemData?.videoId;
+    const title = renderer?.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
+      ?.map((r) => r.text ?? '')
+      .join('')
+      .trim();
+    if (!videoId || !title) return [];
+
+    const subText =
+      renderer?.flexColumns?.[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
+        ?.map((r) => r.text ?? '')
+        .join('')
+        .trim() ?? '';
+
+    const segments = subText.split('•').map((s) => s.trim()).filter(Boolean);
+    const maybeDuration = segments.length > 0 && /^\d+:\d+(?::\d+)?$/.test(segments[segments.length - 1])
+      ? segments.pop()
+      : undefined;
+    const artist = segments[0] || 'Unknown Artist';
+    const album = segments.length > 1 ? segments[1] : undefined;
+
+    const thumbs = renderer?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails ?? [];
+    const artworkUrl = upgradeThumb(thumbs[thumbs.length - 1]?.url);
+
+    return [
+      {
+        id: `ytm:${videoId}`,
+        source: 'ytmusic' as const,
+        title,
+        artist,
+        album,
+        durationSec: maybeDuration ? parseDurationSec(maybeDuration) : undefined,
+        artworkUrl,
+        qualityLabel: 'YT MUSIC',
+      },
+    ];
+  });
+}

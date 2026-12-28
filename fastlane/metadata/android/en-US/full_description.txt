@@ -1,0 +1,12 @@
+PureWave is a modern, free, open-source hi-fi music player for Android (GPL-3.0).
+Forked app from: Mochy Music by realidkroo (https://github.com/realidkroo/mochy-music).
+
+<br><b>Features:</b>
+
+- Lossless FLAC & high-quality streaming (Monochrome, JioSaavn, BYOS packs)
+- Background playback & offline downloads
+- Search songs, videos, albums, and playlists
+- Library management & local audio support
+- Synchronized word-by-word lyrics
+- Audio Lab DSP, equalizer, skip silence, normalization
+- Dynamic Material 3 theme & Android Auto support
