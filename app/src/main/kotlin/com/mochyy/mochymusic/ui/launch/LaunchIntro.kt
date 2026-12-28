@@ -145,10 +145,10 @@ private val SplashIconSize = 288.dp
 private const val SplashViewport = 235f
 private const val SplashMaskRadius = 96f / 288f * SplashViewport
 
-// ic_splash_mark and ic_mochy_mark are the same shapes; the splash one sits 58,48 further in
-private val MarkOffset = Offset(58f, 48f)
-private const val MarkViewportWidth = 128f
-private const val MarkViewportHeight = 139f
+// PureWave splash mark and home logo both draw Vinyl Wave centered in their viewports
+private val MarkOffset = Offset(0f, 0f)
+private const val MarkViewportWidth = 235f
+private const val MarkViewportHeight = 235f
 
 // the splash viewport's centre: the point the flight scales around
 private val Pivot = Offset(SplashViewport / 2f, SplashViewport / 2f)
@@ -439,63 +439,102 @@ private fun Density.placementAt(state: LaunchIntroState, size: IntSize): MarkPla
     return MarkPlacement(origin = pivot - Pivot * unit, unit = unit)
 }
 
-/** the two marks, in the splash drawable's units, ready to draw at any scale */
+/** PureWave Vinyl Wave mark, in the splash drawable's 235x235 units, ready to draw at any scale */
 private class LaunchMarkArt {
-    private val triangle = path(
-        "M163.5 96.3493C180.167 105.972 180.167 130.028 163.5 139.651L108 171.694C91.3333 181.316 " +
-            "70.5 169.288 70.5 150.043V85.9569C70.5 66.7119 91.3333 54.6838 108 64.3063L163.5 96.3493Z"
-    )
-    // the face: the little chevron and the smile under it
-    private val face = path("M97 112L108.5 98L120 112M110.325 125C111.871 133.439 121.868 148.704 142.944 149.92")
+    private val s = SplashViewport / 512f
+    private val discRadius = 158f * s * 0.78f
+    private val groove1Radius = 122f * s * 0.78f
+    private val groove2Radius = 94f * s * 0.78f
+    private val spindleRadius = 46f * s * 0.78f
+
+    // Vinyl Wave sine ribbon mapped from 512x512 (scaled 0.78 about center) to 235x235
+    private val wave = Path().apply {
+        val k = s * 0.78f
+        val cx = Pivot.x
+        val cy = Pivot.y
+        fun px(v: Float) = cx + (v - 256f) * k
+        fun py(v: Float) = cy + (v - 256f) * k
+        moveTo(px(68f), py(256f))
+        cubicTo(px(122f), py(256f), px(138f), py(178f), px(188f), py(178f))
+        cubicTo(px(238f), py(178f), px(240f), py(334f), px(290f), py(334f))
+        cubicTo(px(340f), py(334f), px(362f), py(256f), px(444f), py(256f))
+    }
     private val mask = Path().apply { addCircle(Pivot.x, Pivot.y, SplashMaskRadius, Path.Direction.CW) }
 
-    // ic_splash_mark: a white shape with a dark outline and a dark face
-    private val fill = paint(android.graphics.Color.WHITE) { style = Paint.Style.FILL }
-    private val darkOutline = paint(0xFF212121.toInt()) {
-        style = Paint.Style.STROKE
-        strokeWidth = 19f
-        strokeJoin = Paint.Join.ROUND
+    // Filled splash vinyl disc & glowing ribbon
+    private val discFill = paint(0xFF0F172A.toInt()) {
+        style = Paint.Style.FILL
+        shader = android.graphics.LinearGradient(
+            Pivot.x - discRadius, Pivot.y - discRadius,
+            Pivot.x + discRadius, Pivot.y + discRadius,
+            intArrayOf(0xFF334155.toInt(), 0xFF0F172A.toInt(), 0xFF312E81.toInt()),
+            floatArrayOf(0f, 0.5f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
     }
-    private val darkFace = paint(0xFF212121.toInt()) {
+    private val discRim = paint(0x5594A3B8.toInt()) {
         style = Paint.Style.STROKE
-        strokeWidth = 11f
+        strokeWidth = 2.5f
+    }
+    private val groovePaint = paint(0x1CFFFFFF.toInt()) {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.4f
+    }
+    private val spindleFill = paint(0xFF0B0B14.toInt()) { style = Paint.Style.FILL }
+    private val spindleRim = paint(0x88A78BFA.toInt()) {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+    }
+    private val waveGradientPaint = paint(android.graphics.Color.WHITE) {
+        style = Paint.Style.STROKE
+        strokeWidth = 26f * s * 0.78f
         strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
+        shader = android.graphics.LinearGradient(
+            Pivot.x - discRadius * 1.15f, Pivot.y,
+            Pivot.x + discRadius * 1.15f, Pivot.y,
+            intArrayOf(0xFFA78BFA.toInt(), 0xFFFFFFFF.toInt(), 0xFF38BDF8.toInt()),
+            floatArrayOf(0f, 0.5f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
     }
 
-    // ic_mochy_mark: the same outline and face, white, nothing filled
-    private val lightOutline = paint(android.graphics.Color.WHITE) {
+    // Crisp white outline variant for morphing into Home's toolbar icon
+    private val lightDisc = paint(android.graphics.Color.WHITE) {
         style = Paint.Style.STROKE
-        strokeWidth = 19f
-        strokeJoin = Paint.Join.ROUND
+        strokeWidth = 28f * s * 0.78f
     }
-    private val lightFace = paint(android.graphics.Color.WHITE) {
+    private val lightSpindle = paint(android.graphics.Color.WHITE) {
         style = Paint.Style.STROKE
-        strokeWidth = 11f
+        strokeWidth = 20f * s * 0.78f
+    }
+    private val lightWave = paint(android.graphics.Color.WHITE) {
+        style = Paint.Style.STROKE
+        strokeWidth = 34f * s * 0.78f
         strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
     }
 
     fun draw(canvas: android.graphics.Canvas, filledAlpha: Float, outlineAlpha: Float, filledScale: Float = 1f) {
-        // each mark is faded as a whole, so its overlapping strokes never show through each other
         if (filledAlpha > 0.002f) {
             canvas.saveLayerAlpha(LayerBounds, (filledAlpha * 255f).toInt())
             canvas.scale(filledScale, filledScale, Pivot.x, Pivot.y)
             canvas.clipPath(mask)
-            canvas.drawPath(triangle, fill)
-            canvas.drawPath(triangle, darkOutline)
-            canvas.drawPath(face, darkFace)
+            canvas.drawCircle(Pivot.x, Pivot.y, discRadius, discFill)
+            canvas.drawCircle(Pivot.x, Pivot.y, discRadius, discRim)
+            canvas.drawCircle(Pivot.x, Pivot.y, groove1Radius, groovePaint)
+            canvas.drawCircle(Pivot.x, Pivot.y, groove2Radius, groovePaint)
+            canvas.drawCircle(Pivot.x, Pivot.y, spindleRadius, spindleFill)
+            canvas.drawCircle(Pivot.x, Pivot.y, spindleRadius, spindleRim)
+            canvas.drawPath(wave, waveGradientPaint)
             canvas.restore()
         }
         if (outlineAlpha > 0.002f) {
             canvas.saveLayerAlpha(ArtBounds, (outlineAlpha * 255f).toInt())
-            canvas.drawPath(triangle, lightOutline)
-            canvas.drawPath(face, lightFace)
+            canvas.drawCircle(Pivot.x, Pivot.y, discRadius, lightDisc)
+            canvas.drawCircle(Pivot.x, Pivot.y, spindleRadius, lightSpindle)
+            canvas.drawPath(wave, lightWave)
             canvas.restore()
         }
     }
-
-    private fun path(data: String): Path = PathParser.createPathFromPathData(data)
 
     private inline fun paint(color: Int, setup: Paint.() -> Unit) =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
