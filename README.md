@@ -5,6 +5,7 @@
   <p>100% client-side • No ads • No paywalls • No tracking • GPL-3.0</p>
 
   <p>
+    <a href="https://github.com/nigam-30/PureWave/releases/latest"><img src="https://img.shields.io/github/v/release/nigam-30/PureWave?style=for-the-badge&label=Latest%20Release&color=a78bfa" alt="Latest Release" /></a>
     <a href="https://github.com/nigam-30/PureWave/actions"><img src="https://img.shields.io/github/actions/workflow/status/nigam-30/PureWave/purewave-android.yml?style=for-the-badge&logo=android&label=Android%20APK&color=38bdf8" alt="Android Build Status" /></a>
     <a href="https://github.com/nigam-30/PureWave/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-a78bfa?style=for-the-badge" alt="GPL-3.0 License" /></a>
     <img src="https://img.shields.io/badge/Platform-Android%208%2B%20%7C%20Windows%20%7C%20Web-0f172a?style=for-the-badge" alt="Platforms" />
@@ -44,17 +45,15 @@ PureWave brings a sleek dark **Vinyl Wave** interface together with **100% clien
 
 ---
 
-## Getting Started
+## Downloads (Releases)
 
-### Android (Cloud-Built Signed APK)
-PureWave builds signed `arm64-v8a` release APKs automatically on GitHub Actions:
-1. Open the **[Actions](https://github.com/nigam-30/PureWave/actions/workflows/purewave-android.yml)** tab.
-2. Pick the latest green run of **PureWave Signed Android APK**.
-3. Under **Artifacts**, download **`purewave-arm64-foss-release-apk`**, unzip it, and install the `.apk` on your Android phone.
+Both the **Android APK** and **Windows Desktop installer (`.exe`)** are available in the **[Releases](https://github.com/nigam-30/PureWave/releases/latest)** section:
+- **Android (`arm64-v8a`):** Download the signed `PureWave` `.apk` from **[Releases](https://github.com/nigam-30/PureWave/releases/latest)** (or grab the latest build artifact from **[Actions](https://github.com/nigam-30/PureWave/actions/workflows/purewave-android.yml)**).
+- **Windows (`x64`):** Download **`PureWave Setup 1.0.0.exe`** from **[Releases](https://github.com/nigam-30/PureWave/releases/latest)**.
 
-> **Note:** On a brand-new signing key outside Google Play, Play Protect may show *"Unrecognized app"* — tap **More details → Install anyway**.
+> **Install notes:** Because these are free, unsigned/self-signed open-source builds outside app stores, Windows SmartScreen may show *"Windows protected your PC"* (**More info → Run anyway**) and Android Play Protect may show *"Unrecognized app"* (**More details → Install anyway**).
 
-### Windows Desktop & Web (`web-desktop/`)
+### Run From Source (Web & Desktop)
 ```bash
 cd web-desktop
 npm install
