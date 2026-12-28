@@ -19,7 +19,9 @@
 
     <!-- Mochy Page Sections & Actions -->
     <string name="profile_section_what_to_do">What you want to do?</string>
-    <string name="profile_section_mochy_stuff">PureWave stuff</string>
+    <string name="profile_section_mochy_stuff">Credits &amp; License</string>
+    <string name="profile_credits_card_title">Based on Mochy Music</string>
+    <string name="profile_credits_card_body">PureWave is free, open-source software under the GPL-3.0 license. This project is based on Mochy Music by realidkroo (github.com/realidkroo/mochy-music), with upstream foundations from ViviMusic &amp; Metrolist. Full credits to the Mochy Music developer and contributors.</string>
     <string name="profile_listening_stats">Listening stats</string>
     <string name="profile_module_store">Module store</string>
     <string name="profile_version_label">version</string>

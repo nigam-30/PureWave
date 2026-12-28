@@ -932,43 +932,41 @@ fun ProfileScreen(navController: NavController) {
 
                         Spacer(Modifier.height(26.dp))
                         SectionHeading(stringResource(R.string.profile_section_mochy_stuff))
-                        if (rewrapCard != null) {
-                            com.mochyy.mochymusic.ui.component.RewrapPillBanner(
-                                card = rewrapCard,
-                                onClick = { menuState.showRewarpStory() },
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Color(0xFF141418))
+                                .clickable { zoomOutState.showAboutSheet(onOpenDevSpace = openDevSpace) }
+                                .padding(horizontal = 20.dp, vertical = 18.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_mochy_mark),
+                                    contentDescription = null,
+                                    tint = Color(0xFFA78BFA),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.profile_credits_card_title),
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 17.sp,
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.profile_credits_card_body),
+                                color = Color(0xFFB4B4C2),
+                                fontSize = 13.5.sp,
+                                lineHeight = 19.sp,
                             )
-                            Spacer(Modifier.height(12.dp))
                         }
-                        VersionCard(
-                            hasUpdate = hasUpdate,
-                            onCardClick = { zoomOutState.showUpdateSheet(updateState, onOpenDevSpace = openDevSpace) },
-                        )
                         Spacer(Modifier.height(12.dp))
                         DeveloperCard(onClick = { zoomOutState.showAboutSheet(onOpenDevSpace = openDevSpace) })
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            SupportTile(
-                                onClick = { zoomOutState.showSupportSheet() },
-                                modifier = Modifier.weight(1f),
-                            )
-                            PlaygroundTile(
-                                onClick = { navController.navigate(DevPlaygroundRoute) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        MascotBannerCard(
-                            mascotRes = R.drawable.mochy_discord,
-                            eyebrow = stringResource(R.string.profile_join_bar_eyebrow),
-                            title = stringResource(R.string.profile_join_bar_title),
-                            contentDescription = stringResource(R.string.profile_discord_cd),
-                            onClick = { context.openDevUrl(DiscordUrl) },
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        SocialsTile(onClick = { navController.navigate(SocialRoutes.Socials) })
                         Spacer(Modifier.height(180.dp))
                     }
                     },
