@@ -189,12 +189,7 @@ private fun SocialsLanding(
                     )
                 }
                 Spacer(Modifier.height(22.dp))
-                if (blocked) {
-                    SocialForkCard(
-                        onGetOfficial = { openLink(context, SocialRoutes.OfficialReleasesUrl) },
-                        modifier = morphState?.let { Modifier.reveal(it, row = 2) } ?: Modifier,
-                    )
-                } else {
+                if (!blocked) {
                     Column(morphState?.let { Modifier.reveal(it, row = 2) } ?: Modifier) {
                         DiscordCard(
                             connecting = account is SocialAccount.Connecting,

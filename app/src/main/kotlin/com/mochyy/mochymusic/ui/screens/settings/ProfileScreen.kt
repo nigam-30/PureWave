@@ -965,8 +965,6 @@ fun ProfileScreen(navController: NavController) {
                                 lineHeight = 19.sp,
                             )
                         }
-                        Spacer(Modifier.height(12.dp))
-                        DeveloperCard(onClick = { zoomOutState.showAboutSheet(onOpenDevSpace = openDevSpace) })
                         Spacer(Modifier.height(180.dp))
                     }
                     },
