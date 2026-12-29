@@ -31,12 +31,12 @@ extensions.configure<ApplicationExtension> {
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        // a new id since 10.0.0's own key, so it installs next to the old debug-key mochy and people can still back that one up
-        applicationId = "com.mochy.mochymusic"
+        // PureWave's own app ID so it is clearly separated from upstream Mochy Music
+        applicationId = "com.purewave.music"
         minSdk = 24
         targetSdk = 37
-        versionCode = 87
-        versionName = "10.5.0 build#1327"
+        versionCode = 88
+        versionName = "10.6.7 build#1328"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
