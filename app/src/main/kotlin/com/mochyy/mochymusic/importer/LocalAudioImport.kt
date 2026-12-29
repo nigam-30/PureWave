@@ -196,26 +196,49 @@ private fun localAlbumId(title: String, albumArtist: String): String =
 // disc first, then track, so a two-disc album plays in order; a file with no number goes last on its disc
 private fun trackOrder(disc: Int?, track: Int?): Int = (disc ?: 1) * 1000 + (track ?: 999)
 
+private const val MaxSharedAudioBytes = 512L * 1024 * 1024
+
 /** imports a file another app shared and plays it where it is, copying it into the app's own storage only when no link to the original can be kept */
 suspend fun importSharedAudio(
     context: Context,
     database: MusicDatabase,
     shared: Uri,
 ) {
+    require(shared.scheme == android.content.ContentResolver.SCHEME_CONTENT) {
+        "Only content:// shared audio URIs are allowed"
+    }
     val inPlace = withContext(Dispatchers.IO) { linkThatStaysReadable(context, shared) }
     if (inPlace != null) {
         importLocalAudio(context, database, inPlace)
         return
     }
-    val name = withContext(Dispatchers.IO) {
+    val rawName = withContext(Dispatchers.IO) {
         context.contentResolver.query(shared, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
-    }?.replace(Regex("[\\\\/:*?\"<>|]"), "_") ?: "audio"
+    }?.replace(Regex("[\\\\/:*?\"<>|]"), "_")?.trim()
+    val name = rawName?.takeIf { it.isNotEmpty() && it != "." && it != ".." } ?: "audio"
     val copy = withContext(Dispatchers.IO) {
         val dir = java.io.File(context.filesDir, "shared_audio/${UUID.randomUUID()}").apply { mkdirs() }
         java.io.File(dir, name).also { file ->
-            context.contentResolver.openInputStream(shared)!!.use { input ->
-                file.outputStream().use { input.copyTo(it) }
+            try {
+                context.contentResolver.openInputStream(shared)!!.use { input ->
+                    file.outputStream().use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            if (total > MaxSharedAudioBytes) {
+                                throw IllegalArgumentException("Shared audio file exceeds size limit")
+                            }
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                dir.deleteRecursively()
+                throw e
             }
         }
     }

@@ -1,7 +1,7 @@
 {
   "name": "purewave-web-desktop",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "PureWave Hi-Fi Music Player — 100% client-side, forked from Mochy Music by realidkroo (GPL-3.0)",
   "author": "PureWave Contributors (forked from Mochy Music by realidkroo)",
   "license": "GPL-3.0-only",

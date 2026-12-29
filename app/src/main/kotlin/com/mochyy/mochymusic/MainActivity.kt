@@ -1989,6 +1989,8 @@ class MainActivity : ComponentActivity() {
         val uri = intent.data ?: intent.extras?.getString(Intent.EXTRA_TEXT)?.toUri() ?: return
         intent.data = null
         intent.removeExtra(Intent.EXTRA_TEXT)
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https" && scheme != "vnd.youtube" && scheme != "vnd.youtube.launch") return
         val coroutineScope = lifecycle.coroutineScope
 
         fun safeRouteId(raw: String?): String? =
@@ -2036,13 +2038,15 @@ class MainActivity : ComponentActivity() {
             }
 
             else -> {
-                val videoId = when {
-                    path == "watch" -> uri.getQueryParameter("v")
-                    uri.host == "youtu.be" -> uri.pathSegments.firstOrNull()
-                    else -> null
-                }
+                val videoId = safeRouteId(
+                    when {
+                        path == "watch" -> uri.getQueryParameter("v")
+                        uri.host == "youtu.be" -> uri.pathSegments.firstOrNull()
+                        else -> null
+                    }
+                )
 
-                val playlistId = uri.getQueryParameter("list")
+                val playlistId = safeRouteId(uri.getQueryParameter("list"))
 
                 if (videoId != null) {
                     coroutineScope.launch(Dispatchers.IO) {

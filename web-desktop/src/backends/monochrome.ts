@@ -8,11 +8,33 @@ export const DEFAULT_MONOCHROME_SERVER: MonochromeServer = {
 };
 
 const STORAGE_KEY = 'purewave_monochrome_servers';
+const VALID_KINDS = new Set<MonochromeKind>(['conductor', 'streamer', 'relay']);
+
+export function isAllowedServerUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    if (u.protocol === 'https:') return true;
+    return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
+  } catch {
+    return false;
+  }
+}
 
 export function loadMonochromeServers(): MonochromeServer[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    const custom: MonochromeServer[] = raw ? JSON.parse(raw) : [];
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    const custom: MonochromeServer[] = Array.isArray(parsed)
+      ? parsed.filter(
+          (entry): entry is MonochromeServer =>
+            Boolean(entry) &&
+            typeof entry === 'object' &&
+            typeof (entry as MonochromeServer).url === 'string' &&
+            typeof (entry as MonochromeServer).name === 'string' &&
+            VALID_KINDS.has((entry as MonochromeServer).kind) &&
+            isAllowedServerUrl((entry as MonochromeServer).url),
+        )
+      : [];
     return [...custom, DEFAULT_MONOCHROME_SERVER];
   } catch {
     return [DEFAULT_MONOCHROME_SERVER];
@@ -54,10 +76,10 @@ function headersFor(kind: MonochromeKind): Record<string, string> {
 
 function pickArt(obj: Record<string, unknown>): string | undefined {
   const direct = obj.cover || obj.artwork || obj.image || obj.thumbnail;
-  if (typeof direct === 'string' && direct.startsWith('http')) return direct;
+  if (typeof direct === 'string' && isAllowedServerUrl(direct)) return direct;
   const album = obj.album as Record<string, unknown> | undefined;
   if (album && typeof album.cover === 'string') {
-    if (album.cover.startsWith('http')) return album.cover;
+    if (isAllowedServerUrl(album.cover)) return album.cover;
     return `https://resources.tidal.com/images/${album.cover.replace(/-/g, '/')}/320x320.jpg`;
   }
   return undefined;
@@ -154,7 +176,13 @@ export async function resolveMonochromeStream(track: Track): Promise<string> {
     if (!res.ok) throw new Error(`Monochrome stream returned HTTP ${res.status}`);
     const data = (await res.json()) as Record<string, unknown>;
     if (typeof data.url === 'string' && data.url.length > 0) {
-      return data.url.startsWith('http') ? data.url : `${server.url.replace(/\/+$/, '')}${data.url.startsWith('/') ? '' : '/'}${data.url}`;
+      const candidate = data.url.startsWith('http')
+        ? data.url
+        : `${server.url.replace(/\/+$/, '')}${data.url.startsWith('/') ? '' : '/'}${data.url}`;
+      if (!isAllowedServerUrl(candidate)) {
+        throw new Error('Blocked unsafe stream URL returned by Monochrome.');
+      }
+      return candidate;
     }
     throw new Error('No FLAC stream URL returned by Monochrome.');
   }
@@ -164,7 +192,7 @@ export async function resolveMonochromeStream(track: Track): Promise<string> {
       headers: headersFor('relay'),
     });
     const link = res.headers.get('X-Relay-Stream');
-    if (link && link.startsWith('http')) return link;
+    if (link && isAllowedServerUrl(link)) return link;
     throw new Error('Relay server did not return a playable stream URL.');
   }
 

@@ -22,9 +22,10 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
 
         DownloadNotificationManager.showDownloadStarting(version, fileSize)
 
-        val isZip = apkUrl.contains("nightly.link") || apkUrl.endsWith(".zip")
+        val isNightlyLink = apkUrl.startsWith("https://nightly.link/")
+        val isZip = isNightlyLink || apkUrl.endsWith(".zip")
         try {
-            val connection = ApkVerifier.openVerifiedConnection(apkUrl, allowNightlyLink = isZip)
+            val connection = ApkVerifier.openVerifiedConnection(apkUrl, allowNightlyLink = isNightlyLink)
             val fileLength = connection.contentLengthLong
             if (fileLength > ApkVerifier.MaxApkBytes) {
                 connection.disconnect()

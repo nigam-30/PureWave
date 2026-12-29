@@ -123,12 +123,12 @@ object SecretVault {
 
     private fun sealLegacyFallback(plain: String): String {
         if (plain.startsWith(PrefixV1)) return plain
-        val key = legacyKeyOrNull() ?: return plain
+        val key = legacyKeyOrNull() ?: throw IllegalStateException("Vault encryption unavailable")
         return runCatching {
             val cipher = Cipher.getInstance(Transformation)
             cipher.init(Cipher.ENCRYPT_MODE, key)
             PrefixV1 + Base64.encode(cipher.iv + cipher.doFinal(plain.toByteArray(Charsets.UTF_8)))
-        }.getOrElse { plain }
+        }.getOrElse { throw IllegalStateException("Vault encryption failed", it) }
     }
 
     private fun dekOrNull(): ByteArray? {

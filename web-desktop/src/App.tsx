@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { fetchLyrics } from './backends/lrclib';
 import {
+  isAllowedServerUrl,
   loadMonochromeServers,
   saveCustomMonochromeServers,
 } from './backends/monochrome';
@@ -373,6 +374,10 @@ export function App() {
     const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     try {
       const u = new URL(normalized);
+      if (!isAllowedServerUrl(u.href)) {
+        showToast('Only https:// servers are allowed (or http://localhost).');
+        return;
+      }
       const entry: MonochromeServer = {
         url: u.origin + u.pathname.replace(/\/+$/, ''),
         name: u.host,
@@ -383,7 +388,7 @@ export function App() {
       saveCustomMonochromeServers(next);
       setNewServerUrl('');
     } catch {
-      // ignore invalid URL
+      showToast('Enter a valid server URL.');
     }
   }
 

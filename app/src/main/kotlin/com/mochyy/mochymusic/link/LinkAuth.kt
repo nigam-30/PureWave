@@ -85,7 +85,7 @@ object LinkAuth {
     // one per server: remembers the nonces it has seen, so a call someone copied can't be played again
     class Verifier {
         private val seen = object : LinkedHashMap<String, Long>(64, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > 2048
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > 16_384
         }
 
         // the sender's id when the call checks out against the key [keyOf] gives for that id, null otherwise
@@ -101,9 +101,12 @@ object LinkAuth {
             val key = keyOf(id) ?: return LinkVerdict(null, "unknown")
             val time = parts[2].toLongOrNull() ?: return LinkVerdict(null, "unsigned")
             val nonce = parts[3]
-            if (abs(System.currentTimeMillis() - time) > WindowMs) return LinkVerdict(null, "clock")
+            val now = System.currentTimeMillis()
+            if (abs(now - time) > WindowMs) return LinkVerdict(null, "clock")
             val expected = sign(key, canonical(request.method, request.path, request.query, time, nonce, request.body))
             if (!same(expected, parts[4])) return LinkVerdict(null, "signature")
+            // prune expired nonces by age so high request volume doesn't evict active ones inside the replay window
+            seen.entries.removeAll { (_, seenAt) -> now - seenAt > WindowMs }
             // the same call twice is a copy, the first one already ran
             if (seen.put("$id:$nonce", time) != null) return LinkVerdict(null, "replay")
             return LinkVerdict(id, null)

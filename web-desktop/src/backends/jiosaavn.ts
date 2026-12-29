@@ -26,8 +26,9 @@ export function decryptJioSaavnUrl(encrypted: string, preferredKbps: 320 | 160 |
       { mode: CryptoJS.mode.ECB, padding: CryptoJS.pad.Pkcs7 },
     ).toString(CryptoJS.enc.Utf8);
 
-    if (!decrypted.startsWith('http')) return null;
-    return decrypted.replace(/_(12|48|96|160|320)\.(mp4|m4a|aac|mp3)(?=[?#]|$)/i, `_${preferredKbps}.$2`);
+    const upgraded = decrypted.replace(/^http:\/\//i, 'https://');
+    if (!upgraded.startsWith('https://')) return null;
+    return upgraded.replace(/_(12|48|96|160|320)\.(mp4|m4a|aac|mp3)(?=[?#]|$)/i, `_${preferredKbps}.$2`);
   } catch {
     return null;
   }

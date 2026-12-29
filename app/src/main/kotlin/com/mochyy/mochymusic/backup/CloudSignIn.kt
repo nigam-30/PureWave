@@ -90,7 +90,10 @@ class CloudSignIn @Inject constructor(
         val expired = createdAt > 0L && System.currentTimeMillis() - createdAt > OAuthStateTtlMs
         val givenState = redirect.getQueryParameter("state")
         // a link that doesn't belong to the login we started is ignored without aborting an active sign-in
-        if (app == null || verifier.isEmpty() || expectedState.isEmpty() || expired || givenState == null ||
+        if (app == null ||
+            !redirect.scheme.equals("mochy-backup", ignoreCase = true) ||
+            !redirect.host.equals(app.kind.name, ignoreCase = true) ||
+            verifier.isEmpty() || expectedState.isEmpty() || expired || givenState == null ||
             !MessageDigest.isEqual(expectedState.toByteArray(Charsets.UTF_8), givenState.toByteArray(Charsets.UTF_8))
         ) {
             if (expired) pendingFile.delete()

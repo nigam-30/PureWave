@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.getValue
@@ -82,14 +83,22 @@ object WebCheckRunner {
         }
         view.settings.javaScriptEnabled = true
         view.settings.domStorageEnabled = true
+        view.settings.allowFileAccess = false
+        view.settings.allowContentAccess = false
+        @Suppress("DEPRECATION")
+        view.settings.allowFileAccessFromFileURLs = false
+        @Suppress("DEPRECATION")
+        view.settings.allowUniversalAccessFromFileURLs = false
+        view.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         // the webview's own name, with mochy's added so the site can tell who's asking
         view.settings.userAgentString = "${view.settings.userAgentString} ${com.mochyy.mochymusic.modules.MochyUserAgent.token}"
         view.setBackgroundColor(Color.TRANSPARENT)
         // cloudflare's box is a frame from its own site, which keeps its cookie like it would in a browser
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
-        // a link on the check (cloudflare's privacy page) stays out of this little view
+        // block main-frame navigation away and any non-https scheme in subframes
         view.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.isForMainFrame
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+                request.isForMainFrame || !request.url.scheme.equals("https", ignoreCase = true)
         }
         // laid out at the card's size before any screen shows it, so the check runs with the app closed too
         val density = context.resources.displayMetrics.density

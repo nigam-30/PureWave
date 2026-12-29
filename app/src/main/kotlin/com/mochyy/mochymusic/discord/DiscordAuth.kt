@@ -150,7 +150,7 @@ class DiscordAuth @Inject constructor(
                     "code_verifier" to verifier,
                 ),
             )
-            check(reply.ok) { "token exchange failed: HTTP ${reply.code} ${reply.body.take(200)}" }
+            check(reply.ok) { "token exchange failed: HTTP ${reply.code}" }
             val token = saveTokens(reply.body)
             val profile = DiscordProfile.fetch(token)
             context.dataStore.edit { it[DiscordProfileKey] = profile.toJson() }
