@@ -22,8 +22,8 @@
 
 PureWave brings a sleek dark **Vinyl Wave** interface together with **100% client-side** streaming across Android, Windows Desktop, and Web — no custom backend servers, no ads, and no personal data sent anywhere.
 
-- **Android App** — Full Jetpack Compose + Material 3 player powered by the Mochy Music / BYOS architecture, Media3 ExoPlayer, FFmpeg decoder, native C++ Audio Lab DSP, Android Auto, and custom Vinyl Wave splash/intro animation.
-- **Windows Desktop App (`web-desktop/`)** — Electron desktop client (`PureWave Setup 1.0.0.exe`, NSIS installer) with direct CORS-free access to YouTube Music (InnerTube), Monochrome FLAC, JioSaavn AAC, and LRCLib.
+- **Android App (`v10.6.7`)** — Full Jetpack Compose + Material 3 player powered by the Mochy Music `10.6.7` / BYOS architecture (`com.purewave.music`), Media3 ExoPlayer, FFmpeg decoder, native C++ Audio Lab DSP, Android Auto, custom Vinyl Wave splash/intro animation, and hardened security checks.
+- **Windows Desktop App (`web-desktop/`, `v1.0.1`)** — Electron desktop client (`PureWave Setup 1.0.1.exe`, NSIS installer) with `webSecurity` + `sandbox` enabled, strict CSP, HTTPS validation, and scoped API access to YouTube Music (InnerTube), Monochrome FLAC, JioSaavn AAC, and LRCLib.
 - **Web Client (`web-desktop/`)** — React + Vite + TypeScript player with local dev proxies, drag-and-drop local audio, Home mood shelves, Playlists, Liked Songs, and synced lyrics.
 
 ---
@@ -48,8 +48,11 @@ PureWave brings a sleek dark **Vinyl Wave** interface together with **100% clien
 ## Downloads (Releases)
 
 Both the **Android APK** and **Windows Desktop installer (`.exe`)** are available in the **[Releases](https://github.com/nigam-30/PureWave/releases/latest)** section:
-- **Android (`arm64-v8a`):** Download the signed `PureWave` `.apk` from **[Releases](https://github.com/nigam-30/PureWave/releases/latest)** (or grab the latest build artifact from **[Actions](https://github.com/nigam-30/PureWave/actions/workflows/purewave-android.yml)**).
-- **Windows (`x64`):** Download **`PureWave Setup 1.0.0.exe`** from **[Releases](https://github.com/nigam-30/PureWave/releases/latest)**.
+- **Android (`arm64-v8a` / `universal`):** Download the signed `PureWave` **`v10.6.7`** `.apk` (`com.purewave.music`) from **[Releases](https://github.com/nigam-30/PureWave/releases/latest)** (or grab the latest build artifact from **[Actions](https://github.com/nigam-30/PureWave/actions/workflows/purewave-android.yml)**).
+- **Windows (`x64`):** Download **`PureWave Setup 1.0.1.exe`** from **[Releases](https://github.com/nigam-30/PureWave/releases/latest)**.
+
+> **Upgrading Android from older `com.mochy.mochymusic` / `.debug` builds:**
+> This release switches to PureWave's own app ID (`com.purewave.music`) and points the in-app updater at `nigam-30/PureWave`. Export a backup from your old app (**Settings → Backup & Restore → Backup**), install PureWave `10.6.7`, restore your backup, and uninstall the old app. Every future update will overwrite in-place automatically.
 
 > **Install notes:** Because these are free, unsigned/self-signed open-source builds outside app stores, Windows SmartScreen may show *"Windows protected your PC"* (**More info → Run anyway**) and Android Play Protect may show *"Unrecognized app"* (**More details → Install anyway**).
 
@@ -58,7 +61,7 @@ Both the **Android APK** and **Windows Desktop installer (`.exe`)** are availabl
 cd web-desktop
 npm install
 npm run dev       # Start local web player with built-in dev proxies
-npm run dist:win  # Build Windows NSIS installer (release/PureWave Setup 1.0.0.exe)
+npm run dist:win  # Build Windows NSIS installer (release/PureWave Setup 1.0.1.exe)
 ```
 
 ---
