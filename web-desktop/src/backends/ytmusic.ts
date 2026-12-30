@@ -6,6 +6,10 @@ const YTM_SEARCH_URL = import.meta.env.DEV
   ? '/proxy/ytmusic/youtubei/v1/search?prettyPrint=false'
   : 'https://music.youtube.com/youtubei/v1/search?prettyPrint=false';
 
+const YTM_NEXT_URL = import.meta.env.DEV
+  ? '/proxy/ytmusic/youtubei/v1/next?prettyPrint=false'
+  : 'https://music.youtube.com/youtubei/v1/next?prettyPrint=false';
+
 const SONGS_FILTER_PARAMS = 'EgWKAQIIAWoMEAMQBBAJEAoQBRAREBA=';
 
 interface TextRun {
@@ -128,4 +132,117 @@ export async function searchYouTubeMusic(query: string, limit = 15): Promise<Tra
       },
     ];
   });
+}
+
+interface PanelVideoRenderer {
+  videoId?: string;
+  title?: { runs?: TextRun[] };
+  longBylineText?: { runs?: TextRun[] };
+  shortBylineText?: { runs?: TextRun[] };
+  lengthText?: { runs?: TextRun[] };
+  thumbnail?: { thumbnails?: Array<{ url?: string }> };
+}
+
+/**
+ * Fetches YouTube Music's built-in Radio / Up Next mix for a given videoId.
+ * Returns catalog tracks that PureWave resolves to FLAC (Monochrome) or AAC 320 (JioSaavn).
+ */
+export async function fetchYouTubeMusicRadio(videoId: string, limit = 15): Promise<Track[]> {
+  const cleanId = videoId.replace(/^ytm:/, '').trim();
+  if (!cleanId) return [];
+
+  const body = {
+    context: {
+      client: {
+        clientName: 'WEB_REMIX',
+        clientVersion: '1.20250101.01.00',
+        hl: 'en',
+        gl: 'IN',
+      },
+    },
+    videoId: cleanId,
+    playlistId: `RDAMVM${cleanId}`,
+    isAudioOnly: true,
+    tunerSettingValue: 'AUTOMIX_SETTING_NORMAL',
+  };
+
+  const res = await fetch(YTM_NEXT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(`YouTube Music Radio returned HTTP ${res.status}`);
+  }
+
+  const json = (await res.json()) as {
+    contents?: {
+      singleColumnMusicWatchNextResultsRenderer?: {
+        tabbedRenderer?: {
+          watchNextTabbedResultsRenderer?: {
+            tabs?: Array<{
+              tabRenderer?: {
+                content?: {
+                  musicQueueRenderer?: {
+                    content?: {
+                      playlistPanelRenderer?: {
+                        contents?: Array<{
+                          playlistPanelVideoRenderer?: PanelVideoRenderer;
+                        }>;
+                      };
+                    };
+                  };
+                };
+              };
+            }>;
+          };
+        };
+      };
+    };
+  };
+
+  const panelItems =
+    json?.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer
+      ?.watchNextTabbedResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.musicQueueRenderer
+      ?.content?.playlistPanelRenderer?.contents ?? [];
+
+  const seen = new Set<string>([cleanId]);
+  const out: Track[] = [];
+
+  for (const entry of panelItems) {
+    const r = entry.playlistPanelVideoRenderer;
+    const id = r?.videoId;
+    if (!id || seen.has(id)) continue;
+
+    const title = r?.title?.runs?.map((x) => x.text ?? '').join('').trim();
+    if (!title) continue;
+
+    const byline = (r?.longBylineText?.runs ?? r?.shortBylineText?.runs ?? [])
+      .map((x) => x.text ?? '')
+      .join('')
+      .trim();
+    const parts = byline.split('•').map((s) => s.trim()).filter(Boolean);
+    const artist = parts[0] || 'Unknown Artist';
+    const album = parts.length > 1 ? parts[1] : undefined;
+
+    const lengthRaw = r?.lengthText?.runs?.map((x) => x.text ?? '').join('').trim();
+    const thumbs = r?.thumbnail?.thumbnails ?? [];
+    const artworkUrl = upgradeThumb(thumbs[thumbs.length - 1]?.url);
+
+    seen.add(id);
+    out.push({
+      id: `ytm:${id}`,
+      source: 'ytmusic',
+      title,
+      artist,
+      album,
+      durationSec: lengthRaw ? parseDurationSec(lengthRaw) : undefined,
+      artworkUrl,
+      qualityLabel: 'YT MUSIC',
+    });
+
+    if (out.length >= limit) break;
+  }
+
+  return out;
 }

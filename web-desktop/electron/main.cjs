@@ -14,6 +14,15 @@ const API_URL_FILTER = {
   ],
 };
 
+// Needed so streamed audio can pass through Web Audio API (EQ / Spatial / 8D / Reverb) without being muted by CORS.
+const AUDIO_CORS_FILTER = {
+  urls: [
+    'https://*.saavncdn.com/*',
+    'https://*.monochrome.st/*',
+    'https://*.googlevideo.com/*',
+  ],
+};
+
 function setupPermissions() {
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => {
@@ -35,8 +44,8 @@ function setupNetworkHeaders() {
     callback({ requestHeaders: headers });
   });
 
-  // Scope CORS headers strictly to the known music/lyrics APIs so webSecurity stays enabled
-  session.defaultSession.webRequest.onHeadersReceived(API_URL_FILTER, (details, callback) => {
+  // Scope CORS headers strictly to known music APIs & audio CDNs so webSecurity stays enabled
+  const applyCors = (details, callback) => {
     const responseHeaders = { ...(details.responseHeaders || {}) };
     delete responseHeaders['access-control-allow-origin'];
     delete responseHeaders['Access-Control-Allow-Origin'];
@@ -48,7 +57,10 @@ function setupNetworkHeaders() {
     responseHeaders['Access-Control-Allow-Headers'] = ['*'];
     responseHeaders['Access-Control-Allow-Methods'] = ['GET, POST, OPTIONS'];
     callback({ responseHeaders });
-  });
+  };
+
+  session.defaultSession.webRequest.onHeadersReceived(API_URL_FILTER, applyCors);
+  session.defaultSession.webRequest.onHeadersReceived(AUDIO_CORS_FILTER, applyCors);
 }
 
 function createWindow() {

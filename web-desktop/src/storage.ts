@@ -12,7 +12,73 @@ const KEYS = {
   playlists: 'purewave_playlists_v1',
   liked: 'purewave_liked_v1',
   recent: 'purewave_recent_v1',
+  stats: 'purewave_stats_v1',
+  autoplay: 'purewave_autoplay_v1',
 };
+
+export interface ListeningStats {
+  songPlays: Record<string, number>;
+  artistPlays: Record<string, number>;
+}
+
+export function loadListeningStats(): ListeningStats {
+  return readJson<ListeningStats>(KEYS.stats, { songPlays: {}, artistPlays: {} });
+}
+
+export function saveListeningStats(stats: ListeningStats): void {
+  writeJson(KEYS.stats, stats);
+}
+
+export function recordTrackPlay(stats: ListeningStats, track: Track): ListeningStats {
+  const primaryArtist = (track.artist.split(',')[0] || '').trim().toLowerCase();
+  const nextSongPlays = {
+    ...stats.songPlays,
+    [track.id]: (stats.songPlays[track.id] ?? 0) + 1,
+  };
+  const nextArtistPlays = primaryArtist
+    ? { ...stats.artistPlays, [primaryArtist]: (stats.artistPlays[primaryArtist] ?? 0) + 1 }
+    : stats.artistPlays;
+  return { songPlays: nextSongPlays, artistPlays: nextArtistPlays };
+}
+
+export function pickRecommendationSeed(
+  stats: ListeningStats,
+  recent: Track[],
+  liked: Track[],
+): Track | null {
+  const candidates: Track[] = [];
+  const seen = new Set<string>();
+  for (const t of [...recent.slice(0, 12), ...liked.slice(0, 12)]) {
+    if (t.source === 'local' || seen.has(t.id)) continue;
+    seen.add(t.id);
+    candidates.push(t);
+  }
+  if (candidates.length === 0) return null;
+
+  let best = candidates[0];
+  let bestScore = -1;
+  candidates.forEach((t, idx) => {
+    const artistKey = (t.artist.split(',')[0] || '').trim().toLowerCase();
+    const songCount = stats.songPlays[t.id] ?? 0;
+    const artistCount = stats.artistPlays[artistKey] ?? 0;
+    const isLiked = liked.some((l) => l.id === t.id) ? 2 : 0;
+    const recencyBonus = Math.max(0, 6 - idx) * 0.4;
+    const score = songCount * 2 + artistCount * 0.8 + isLiked + recencyBonus;
+    if (score > bestScore) {
+      bestScore = score;
+      best = t;
+    }
+  });
+  return best;
+}
+
+export function loadAutoplay(): boolean {
+  return readJson<boolean>(KEYS.autoplay, true);
+}
+
+export function saveAutoplay(enabled: boolean): void {
+  writeJson(KEYS.autoplay, enabled);
+}
 
 function readJson<T>(key: string, fallback: T): T {
   try {

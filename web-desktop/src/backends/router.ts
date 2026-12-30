@@ -1,6 +1,6 @@
 import { resolveJioSaavnStream, searchJioSaavn } from './jiosaavn';
 import { resolveMonochromeStream, searchMonochrome } from './monochrome';
-import { searchYouTubeMusic } from './ytmusic';
+import { fetchYouTubeMusicRadio, searchYouTubeMusic } from './ytmusic';
 import type { MonochromeServer, ResolvedStream, SourceSearchOutcome, Track } from './types';
 
 function normalize(text: string): string {
@@ -124,4 +124,44 @@ export async function resolveTrackStream(
   }
 
   throw new Error(`Could not find a lossless or AAC stream for "${track.title}" on Monochrome or JioSaavn.`);
+}
+
+/**
+ * Returns smart related / "Up Next" suggestions for any track.
+ * Uses YouTube Music's Radio mix for ytm:* tracks (or resolves a videoId first for JioSaavn/Monochrome),
+ * falling back to an artist search if Radio is unavailable.
+ */
+export async function fetchRelatedTracks(
+  track: Track,
+  excludeIds: Set<string> = new Set(),
+  limit = 12,
+): Promise<Track[]> {
+  let radioTracks: Track[] = [];
+  const primaryArtist = (track.artist.split(',')[0] || '').trim();
+
+  if (track.source === 'ytmusic' && track.id.startsWith('ytm:')) {
+    radioTracks = await fetchYouTubeMusicRadio(track.id.slice(4), limit + 6).catch(() => []);
+  } else if (track.source !== 'local') {
+    const query = `${normalize(track.title)} ${primaryArtist}`.trim();
+    const hits = await searchYouTubeMusic(query, 3).catch(() => []);
+    const matched = pickBestMatch(track, hits);
+    if (matched && matched.id.startsWith('ytm:')) {
+      radioTracks = await fetchYouTubeMusicRadio(matched.id.slice(4), limit + 6).catch(() => []);
+    }
+  }
+
+  if (radioTracks.length < 4 && primaryArtist) {
+    const fallback = await searchYouTubeMusic(`${primaryArtist} songs`, limit + 4).catch(() => []);
+    radioTracks = [...radioTracks, ...fallback];
+  }
+
+  const seen = new Set<string>([track.id, ...excludeIds]);
+  const out: Track[] = [];
+  for (const t of radioTracks) {
+    if (seen.has(t.id)) continue;
+    seen.add(t.id);
+    out.push(t);
+    if (out.length >= limit) break;
+  }
+  return out;
 }

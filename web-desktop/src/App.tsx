@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   ChevronDown,
   Disc3,
-  Download,
   FolderOpen,
   Heart,
   Home,
@@ -18,18 +17,32 @@ import {
   ShieldCheck,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   Trash2,
+  Download,
   Upload,
   Volume2,
   X,
 } from 'lucide-react';
+import {
+  AUDIO_FX_PRESETS,
+  AudioFxEngine,
+  DEFAULT_AUDIO_FX,
+  EQ_BANDS,
+  STAGE_ROOMS,
+  loadAudioFx,
+  saveAudioFx,
+  type AudioFxSettings,
+  type SpatialMode,
+  type StageRoom,
+} from './audioFx';
 import { fetchLyrics } from './backends/lrclib';
 import {
   isAllowedServerUrl,
   loadMonochromeServers,
   saveCustomMonochromeServers,
 } from './backends/monochrome';
-import { resolveTrackStream, searchAllSources } from './backends/router';
+import { fetchRelatedTracks, resolveTrackStream, searchAllSources } from './backends/router';
 import type {
   LyricsResult,
   MonochromeKind,
@@ -39,18 +52,25 @@ import type {
 import { LegalView } from './LegalView';
 import { exportJsonBackup, isNativeIos, openExternalUrl } from './platform';
 import {
+  loadAutoplay,
   loadLiked,
+  loadListeningStats,
   loadPlaylists,
   loadRecent,
   parsePlaylistsBackup,
+  pickRecommendationSeed,
+  recordTrackPlay,
+  saveAutoplay,
   saveLiked,
+  saveListeningStats,
   savePlaylists,
   saveRecent,
   stripTransientUrl,
+  type ListeningStats,
   type Playlist,
 } from './storage';
 
-type Tab = 'home' | 'search' | 'playlists' | 'queue' | 'lyrics' | 'local' | 'settings' | 'legal';
+type Tab = 'home' | 'search' | 'playlists' | 'queue' | 'lyrics' | 'audiofx' | 'local' | 'settings' | 'legal';
 
 const MOODS = [
   { id: 'trending', label: 'Trending India', query: 'top trending hindi songs 2026' },
@@ -80,6 +100,7 @@ function getGreeting(): string {
 export function App() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const prefetchedStreamRef = useRef<{ trackId: string; resolved: Awaited<ReturnType<typeof resolveTrackStream>> } | null>(null);
+  const fxEngineRef = useRef<AudioFxEngine | null>(null);
   const [tab, setTab] = useState<Tab>('home');
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
 
@@ -98,6 +119,13 @@ export function App() {
   const [playlists, setPlaylists] = useState<Playlist[]>(() => loadPlaylists());
   const [likedTracks, setLikedTracks] = useState<Track[]>(() => loadLiked());
   const [recentTracks, setRecentTracks] = useState<Track[]>(() => loadRecent());
+  const [stats, setStats] = useState<ListeningStats>(() => loadListeningStats());
+  const [autoplayEnabled, setAutoplayEnabled] = useState<boolean>(() => loadAutoplay());
+  const [pickedForYou, setPickedForYou] = useState<Track[]>([]);
+  const [pickedSeedLabel, setPickedSeedLabel] = useState<string>('');
+  const [pickedLoading, setPickedLoading] = useState(false);
+  const [suggestedNext, setSuggestedNext] = useState<Track[]>([]);
+  const [suggestedLoading, setSuggestedLoading] = useState(false);
   const [openPlaylistId, setOpenPlaylistId] = useState<string | null>(null); // 'liked' or playlist.id
   const [newPlName, setNewPlName] = useState('');
   const [newPlDesc, setNewPlDesc] = useState('');
@@ -129,6 +157,7 @@ export function App() {
   const [servers, setServers] = useState<MonochromeServer[]>(() => loadMonochromeServers());
   const [newServerUrl, setNewServerUrl] = useState('');
   const [newServerKind, setNewServerKind] = useState<MonochromeKind>('conductor');
+  const [audioFx, setAudioFx] = useState<AudioFxSettings>(() => loadAudioFx());
 
   const currentTrack = currentIndex >= 0 ? queue[currentIndex] : null;
   const likedIds = useMemo(() => new Set(likedTracks.map((t) => t.id)), [likedTracks]);
@@ -154,6 +183,86 @@ export function App() {
     // On iOS, audio.volume is read-only (controlled by hardware buttons).
     if (audioRef.current && !isNativeIos()) audioRef.current.volume = volume;
   }, [volume]);
+
+  useEffect(() => {
+    saveListeningStats(stats);
+  }, [stats]);
+
+  useEffect(() => {
+    saveAutoplay(autoplayEnabled);
+  }, [autoplayEnabled]);
+
+  const recommendationSeed = useMemo(
+    () => pickRecommendationSeed(stats, recentTracks, likedTracks),
+    [stats, recentTracks, likedTracks],
+  );
+
+  // Personalized "Picked For You" shelf on Home based on listening stats / likes / recents
+  useEffect(() => {
+    if (!recommendationSeed) {
+      setPickedForYou([]);
+      setPickedSeedLabel('');
+      return;
+    }
+    let cancelled = false;
+    setPickedLoading(true);
+    setPickedSeedLabel(recommendationSeed.title);
+    const exclude = new Set(recentTracks.slice(0, 6).map((t) => t.id));
+    fetchRelatedTracks(recommendationSeed, exclude, 12)
+      .then((tracks) => {
+        if (!cancelled) setPickedForYou(tracks);
+      })
+      .catch(() => {
+        if (!cancelled) setPickedForYou([]);
+      })
+      .finally(() => {
+        if (!cancelled) setPickedLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [recommendationSeed?.id]);
+
+  // Dynamic "Suggested Next" songs for the Queue based on the currently playing track
+  useEffect(() => {
+    if (!currentTrack || currentTrack.source === 'local') {
+      setSuggestedNext([]);
+      return;
+    }
+    let cancelled = false;
+    setSuggestedLoading(true);
+    const exclude = new Set(queue.map((t) => t.id));
+    fetchRelatedTracks(currentTrack, exclude, 12)
+      .then((tracks) => {
+        if (!cancelled) setSuggestedNext(tracks);
+      })
+      .catch(() => {
+        if (!cancelled) setSuggestedNext([]);
+      })
+      .finally(() => {
+        if (!cancelled) setSuggestedLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentTrack?.id]);
+
+  useEffect(() => {
+    saveAudioFx(audioFx);
+    if (audioFx.enabled && audioRef.current) {
+      if (!fxEngineRef.current) fxEngineRef.current = new AudioFxEngine();
+      fxEngineRef.current.attach(audioRef.current);
+      fxEngineRef.current.resume();
+    }
+    fxEngineRef.current?.apply(audioFx);
+  }, [audioFx]);
+
+  useEffect(() => {
+    return () => {
+      fxEngineRef.current?.dispose();
+      fxEngineRef.current = null;
+    };
+  }, []);
 
   // Wire up Media Session API for lock screen, Control Center, Dynamic Island, and AirPods controls.
   useEffect(() => {
@@ -319,6 +428,7 @@ export function App() {
         const clean = stripTransientUrl(updatedTrack);
         return [clean, ...prev.filter((t) => t.id !== clean.id)].slice(0, 20);
       });
+      setStats((prev) => recordTrackPlay(prev, updatedTrack));
       audioRef.current.src = resolved.url;
       await audioRef.current.play();
       setIsPlaying(true);
@@ -448,15 +558,32 @@ export function App() {
       showToast('Could not read backup file.');
     }
   }
-
   function togglePlayPause() {
     if (!audioRef.current || !currentTrack) return;
     if (audioRef.current.paused) audioRef.current.play().catch(() => {});
     else audioRef.current.pause();
   }
 
-  function stepTrack(delta: number) {
+  async function stepTrack(delta: number) {
     if (queue.length === 0) return;
+    if (delta > 0 && currentIndex >= queue.length - 1 && autoplayEnabled && currentTrack) {
+      let nextTrack = suggestedNext.find((t) => !queue.some((q) => q.id === t.id));
+      if (!nextTrack && currentTrack.source !== 'local') {
+        const fresh = await fetchRelatedTracks(currentTrack, new Set(queue.map((q) => q.id)), 8).catch(() => []);
+        if (fresh.length > 0) {
+          nextTrack = fresh[0];
+          setSuggestedNext(fresh.slice(1));
+        }
+      } else if (nextTrack) {
+        const chosenId = nextTrack.id;
+        setSuggestedNext((prev) => prev.filter((t) => t.id !== chosenId));
+      }
+      if (nextTrack) {
+        const nextQueue = [...queue, nextTrack];
+        await playTrackAt(nextQueue, nextQueue.length - 1);
+        return;
+      }
+    }
     const next = (currentIndex + delta + queue.length) % queue.length;
     void playTrackAt(queue, next);
   }
@@ -594,9 +721,13 @@ export function App() {
         ref={audioRef}
         playsInline
         preload="auto"
+        crossOrigin="anonymous"
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
-        onPlay={() => setIsPlaying(true)}
+        onPlay={() => {
+          setIsPlaying(true);
+          fxEngineRef.current?.resume();
+        }}
         onPause={() => setIsPlaying(false)}
         onEnded={() => stepTrack(1)}
       />
@@ -645,6 +776,9 @@ export function App() {
           </button>
           <button className={`nav-btn ${tab === 'lyrics' ? 'active' : ''}`} onClick={() => setTab('lyrics')}>
             <Mic2 size={18} /> Lyrics
+          </button>
+          <button className={`nav-btn ${tab === 'audiofx' ? 'active' : ''}`} onClick={() => setTab('audiofx')}>
+            <SlidersHorizontal size={18} /> Audio FX {audioFx.enabled ? '• On' : ''}
           </button>
           <button className={`nav-btn ${tab === 'local' ? 'active' : ''}`} onClick={() => setTab('local')}>
             <FolderOpen size={18} /> Local Files ({localTracks.length})
@@ -712,6 +846,74 @@ export function App() {
                 </button>
               ))}
             </div>
+
+            {pickedSeedLabel && (pickedLoading || pickedForYou.length > 0) && (
+              <div style={{ marginBottom: 24 }}>
+                <div className="section-title">Picked For You — Because you played {pickedSeedLabel}</div>
+                {pickedLoading ? (
+                  <div className="notice">Finding similar tracks based on your listening…</div>
+                ) : (
+                  <div className="card-grid">
+                    {pickedForYou.slice(0, 8).map((track, idx) => {
+                      const liked = likedIds.has(track.id);
+                      return (
+                        <div key={track.id} className="music-card" onClick={() => void playTrackAt(pickedForYou, idx)}>
+                          <div className="card-art-wrap">
+                            {track.artworkUrl ? <img src={track.artworkUrl} alt="" /> : <Disc3 size={34} />}
+                            <button
+                              className="card-play-fab"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void playTrackAt(pickedForYou, idx);
+                              }}
+                            >
+                              <Play size={16} fill="currentColor" />
+                            </button>
+                          </div>
+                          <div>
+                            <div className="card-title">{track.title}</div>
+                            <div className="card-sub">{track.artist}</div>
+                          </div>
+                          <div className="card-footer">
+                            <span className={`badge ${track.source}`}>{track.qualityLabel}</span>
+                            <div style={{ display: 'flex' }}>
+                              <button
+                                className={`icon-btn ${liked ? 'heart-active' : ''}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleLike(track);
+                                }}
+                              >
+                                <Heart size={14} fill={liked ? 'currentColor' : 'none'} />
+                              </button>
+                              <button
+                                className="icon-btn"
+                                title="Add to queue"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  addToQueue(track);
+                                }}
+                              >
+                                <Plus size={15} />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {recentTracks.length > 0 && (
+              <div style={{ marginBottom: 24 }}>
+                <div className="section-title">Jump Back In</div>
+                <div className="track-list">
+                  {recentTracks.slice(0, 5).map((t, idx) => renderTrackRow(t, idx, recentTracks))}
+                </div>
+              </div>
+            )}
 
             <div className="section-title">Quick Picks — {activeMood.label}</div>
             {homeLoading ? (
@@ -985,7 +1187,17 @@ export function App() {
                 Queue ({queue.length})
               </button>
             </div>
-            <div className="section-title">Playback Queue</div>
+            <div className="playlist-header" style={{ marginBottom: 14 }}>
+              <div className="section-title" style={{ marginBottom: 0 }}>Playback Queue</div>
+              <label className="toggle-row" style={{ gap: 8, padding: 0 }}>
+                <span>Autoplay Radio (similar songs)</span>
+                <input
+                  type="checkbox"
+                  checked={autoplayEnabled}
+                  onChange={(e) => setAutoplayEnabled(e.target.checked)}
+                />
+              </label>
+            </div>
             {queue.length === 0 ? (
               <div className="notice">Your queue is empty. Play a song from Home, Search, or Local Files.</div>
             ) : (
@@ -995,6 +1207,56 @@ export function App() {
                     setQueue((prev) => prev.filter((_, i) => i !== idx));
                     if (idx < currentIndex) setCurrentIndex((i) => i - 1);
                   }),
+                )}
+              </div>
+            )}
+
+            {currentTrack && currentTrack.source !== 'local' && (
+              <div style={{ marginTop: 26 }}>
+                <div className="section-title" style={{ fontSize: 17 }}>
+                  Suggested Next — based on {currentTrack.title}
+                </div>
+                {suggestedLoading ? (
+                  <div className="notice">Finding similar tracks for your queue…</div>
+                ) : suggestedNext.length === 0 ? (
+                  <div className="notice">No suggestions found right now for this track.</div>
+                ) : (
+                  <div className="track-list">
+                    {suggestedNext.map((t) => (
+                      <div
+                        key={t.id}
+                        className="track-row"
+                        onClick={() => {
+                          const nextQueue = [...queue, t];
+                          setSuggestedNext((prev) => prev.filter((item) => item.id !== t.id));
+                          void playTrackAt(nextQueue, nextQueue.length - 1);
+                        }}
+                      >
+                        {t.artworkUrl ? (
+                          <img className="track-art" src={t.artworkUrl} alt="" />
+                        ) : (
+                          <div className="track-art"><Disc3 size={18} /></div>
+                        )}
+                        <div className="track-meta">
+                          <div className="track-title">{t.title}</div>
+                          <div className="track-sub">{t.artist}{t.album ? ` • ${t.album}` : ''}</div>
+                        </div>
+                        <span className={`badge ${t.source}`}>{t.qualityLabel}</span>
+                        <span className="duration">{fmtTime(t.durationSec)}</span>
+                        <button
+                          className="icon-btn"
+                          title="Add to queue"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            addToQueue(t);
+                            setSuggestedNext((prev) => prev.filter((item) => item.id !== t.id));
+                          }}
+                        >
+                          <Plus size={16} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
             )}
@@ -1027,6 +1289,434 @@ export function App() {
             {!lyricsLoading && lyrics && lyrics.synced.length === 0 && lyrics.plain && (
               <div className="lyrics-plain">{lyrics.plain}</div>
             )}
+          </>
+        )}
+
+        {tab === 'audiofx' && (
+          <>
+            <div className="fx-header">
+              <div>
+                <div className="section-title" style={{ marginBottom: 4 }}>Audio FX &amp; Presets</div>
+                <div style={{ fontSize: 12.5, color: '#94a3b8' }}>
+                  Real-time Web Audio DSP — EQ, 8D, Reverb, Normalization, Spatial &amp; Mixer.
+                </div>
+              </div>
+              <div style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                <button
+                  className="btn-secondary"
+                  onClick={() => {
+                    setAudioFx({ ...DEFAULT_AUDIO_FX, enabled: audioFx.enabled, eqGains: [0, 0, 0, 0, 0] });
+                    showToast('Audio FX reset to Flat');
+                  }}
+                >
+                  Reset
+                </button>
+                <button
+                  className={audioFx.enabled ? 'btn-primary' : 'btn-secondary'}
+                  style={{ height: 36, padding: '0 16px' }}
+                  onClick={() => setAudioFx((prev) => ({ ...prev, enabled: !prev.enabled }))}
+                >
+                  {audioFx.enabled ? 'FX Enabled' : 'Enable FX'}
+                </button>
+              </div>
+            </div>
+
+            <div className="fx-preset-grid">
+              {AUDIO_FX_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  className={`fx-preset-btn ${audioFx.presetId === preset.id ? 'active' : ''}`}
+                  onClick={() => {
+                    setAudioFx({
+                      ...preset.settings,
+                      eqGains: [...preset.settings.eqGains] as AudioFxSettings['eqGains'],
+                      enabled: true,
+                      presetId: preset.id,
+                    });
+                    showToast(`Preset: ${preset.name}`);
+                  }}
+                >
+                  <div className="fx-preset-name">{preset.name}</div>
+                  <div className="fx-preset-desc">{preset.description}</div>
+                </button>
+              ))}
+            </div>
+
+            <div className="fx-grid">
+              <div className="fx-card" style={{ gridColumn: '1 / -1' }}>
+                <h3>5-Band Equalizer</h3>
+                <div className="fx-eq-row">
+                  {EQ_BANDS.map((band, idx) => (
+                    <div className="fx-eq-band" key={band.label}>
+                      <strong style={{ color: '#f8fafc', fontVariantNumeric: 'tabular-nums' }}>
+                        {audioFx.eqGains[idx] > 0 ? `+${audioFx.eqGains[idx]}` : audioFx.eqGains[idx]} dB
+                      </strong>
+                      <input
+                        className="fx-range"
+                        type="range"
+                        min={-12}
+                        max={12}
+                        step={0.5}
+                        value={audioFx.eqGains[idx]}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          setAudioFx((prev) => {
+                            const next = [...prev.eqGains] as AudioFxSettings['eqGains'];
+                            next[idx] = val;
+                            return { ...prev, presetId: 'custom', eqGains: next };
+                          });
+                        }}
+                      />
+                      <span>{band.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="fx-card">
+                <h3>Loudness &amp; Normalization</h3>
+                <label className="toggle-row">
+                  <span>Audio Normalization (compressor)</span>
+                  <input
+                    type="checkbox"
+                    checked={audioFx.normalizeEnabled}
+                    onChange={(e) =>
+                      setAudioFx((prev) => ({ ...prev, presetId: 'custom', normalizeEnabled: e.target.checked }))
+                    }
+                  />
+                </label>
+                <div className="fx-slider-row">
+                  <div className="fx-slider-label">
+                    <span>Loudness Boost</span>
+                    <strong>+{audioFx.loudnessDb.toFixed(1)} dB</strong>
+                  </div>
+                  <input
+                    className="fx-range"
+                    type="range"
+                    min={0}
+                    max={8}
+                    step={0.5}
+                    value={audioFx.loudnessDb}
+                    onChange={(e) =>
+                      setAudioFx((prev) => ({ ...prev, presetId: 'custom', loudnessDb: Number(e.target.value) }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="fx-card">
+                <h3>Spatial Audio / Virtual Surround</h3>
+                <div className="toggle-row">
+                  <span>Mode</span>
+                  <select
+                    className="server-input"
+                    style={{ maxWidth: 180, flex: 'none' }}
+                    value={audioFx.spatialMode}
+                    onChange={(e) =>
+                      setAudioFx((prev) => ({
+                        ...prev,
+                        presetId: 'custom',
+                        spatialMode: e.target.value as SpatialMode,
+                      }))
+                    }
+                  >
+                    <option value="off">Off</option>
+                    <option value="crossfeed">Headphone Crossfeed</option>
+                    <option value="surround">Virtual Surround</option>
+                  </select>
+                </div>
+                <div className="fx-slider-row">
+                  <div className="fx-slider-label">
+                    <span>Intensity</span>
+                    <strong>{Math.round(audioFx.spatialAmount * 100)}%</strong>
+                  </div>
+                  <input
+                    className="fx-range"
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={audioFx.spatialAmount}
+                    onChange={(e) =>
+                      setAudioFx((prev) => ({ ...prev, presetId: 'custom', spatialAmount: Number(e.target.value) }))
+                    }
+                  />
+                </div>
+                <div style={{ fontSize: 11.5, color: '#94a3b8' }}>
+                  Headphone DSP simulation — not licensed Dolby Atmos decoding.
+                </div>
+              </div>
+
+              <div className="fx-card">
+                <h3>Reverb</h3>
+                <label className="toggle-row">
+                  <span>Enable Reverb</span>
+                  <input
+                    type="checkbox"
+                    checked={audioFx.reverbEnabled}
+                    onChange={(e) =>
+                      setAudioFx((prev) => ({ ...prev, presetId: 'custom', reverbEnabled: e.target.checked }))
+                    }
+                  />
+                </label>
+                <div className="fx-slider-row">
+                  <div className="fx-slider-label">
+                    <span>Mix</span>
+                    <strong>{Math.round(audioFx.reverbMix * 100)}%</strong>
+                  </div>
+                  <input
+                    className="fx-range"
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={audioFx.reverbMix}
+                    onChange={(e) =>
+                      setAudioFx((prev) => ({ ...prev, presetId: 'custom', reverbMix: Number(e.target.value) }))
+                    }
+                  />
+                </div>
+                <div className="fx-slider-row">
+                  <div className="fx-slider-label">
+                    <span>Room Size / Decay</span>
+                    <strong>{audioFx.reverbDecay.toFixed(1)} s</strong>
+                  </div>
+                  <input
+                    className="fx-range"
+                    type="range"
+                    min={0.5}
+                    max={4}
+                    step={0.1}
+                    value={audioFx.reverbDecay}
+                    onChange={(e) =>
+                      setAudioFx((prev) => ({ ...prev, presetId: 'custom', reverbDecay: Number(e.target.value) }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="fx-card">
+                <h3>8D Rotating Audio</h3>
+                <label className="toggle-row">
+                  <span>Enable 8D Orbit</span>
+                  <input
+                    type="checkbox"
+                    checked={audioFx.eightDEnabled}
+                    onChange={(e) =>
+                      setAudioFx((prev) => ({ ...prev, presetId: 'custom', eightDEnabled: e.target.checked }))
+                    }
+                  />
+                </label>
+                <div className="fx-slider-row">
+                  <div className="fx-slider-label">
+                    <span>Rotation Speed</span>
+                    <strong>{audioFx.eightDSpeedHz.toFixed(2)} Hz</strong>
+                  </div>
+                  <input
+                    className="fx-range"
+                    type="range"
+                    min={0.05}
+                    max={0.5}
+                    step={0.01}
+                    value={audioFx.eightDSpeedHz}
+                    onChange={(e) =>
+                      setAudioFx((prev) => ({ ...prev, presetId: 'custom', eightDSpeedHz: Number(e.target.value) }))
+                    }
+                  />
+                </div>
+                <div className="fx-slider-row">
+                  <div className="fx-slider-label">
+                    <span>Depth</span>
+                    <strong>{Math.round(audioFx.eightDDepth * 100)}%</strong>
+                  </div>
+                  <input
+                    className="fx-range"
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={audioFx.eightDDepth}
+                    onChange={(e) =>
+                      setAudioFx((prev) => ({ ...prev, presetId: 'custom', eightDDepth: Number(e.target.value) }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="fx-card" style={{ gridColumn: '1 / -1' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <h3 style={{ marginBottom: 0 }}>3D Stage &amp; Room Sim</h3>
+                  <label className="toggle-row" style={{ gap: 8, padding: 0 }}>
+                    <span>Enable 3D Stage</span>
+                    <input
+                      type="checkbox"
+                      checked={audioFx.stageEnabled}
+                      onChange={(e) =>
+                        setAudioFx((prev) => ({ ...prev, presetId: 'custom', stageEnabled: e.target.checked }))
+                      }
+                    />
+                  </label>
+                </div>
+                <div className="fx-stage-layout">
+                  <div
+                    className="fx-stage-pad"
+                    title="Click to move your seat in front of the stage"
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                      const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+                      const angle = Math.round((nx - 0.5) * 180);
+                      const dist = Number(ny.toFixed(2));
+                      setAudioFx((prev) => ({
+                        ...prev,
+                        enabled: true,
+                        stageEnabled: true,
+                        presetId: 'custom',
+                        stageAngle: angle,
+                        stageDistance: dist,
+                      }));
+                    }}
+                  >
+                    <div className="fx-stage-bar">STAGE</div>
+                    <div
+                      className="fx-seat-dot"
+                      style={{
+                        left: `${((audioFx.stageAngle + 90) / 180) * 100}%`,
+                        top: `${16 + audioFx.stageDistance * 76}%`,
+                      }}
+                    />
+                    <div className="fx-stage-hint">Click anywhere to place your seat</div>
+                  </div>
+                  <div style={{ flex: 1, minWidth: 220 }}>
+                    <div className="toggle-row">
+                      <span>Room Size</span>
+                      <select
+                        className="server-input"
+                        style={{ maxWidth: 160, flex: 'none' }}
+                        value={audioFx.stageRoom}
+                        onChange={(e) =>
+                          setAudioFx((prev) => ({
+                            ...prev,
+                            presetId: 'custom',
+                            stageRoom: e.target.value as StageRoom,
+                          }))
+                        }
+                      >
+                        {STAGE_ROOMS.map((rm) => (
+                          <option key={rm.id} value={rm.id}>{rm.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="fx-slider-row">
+                      <div className="fx-slider-label">
+                        <span>Seat Distance (Front ↔ Back)</span>
+                        <strong>{Math.round(audioFx.stageDistance * 100)}%</strong>
+                      </div>
+                      <input
+                        className="fx-range"
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={audioFx.stageDistance}
+                        onChange={(e) =>
+                          setAudioFx((prev) => ({ ...prev, presetId: 'custom', stageDistance: Number(e.target.value) }))
+                        }
+                      />
+                    </div>
+                    <div className="fx-slider-row">
+                      <div className="fx-slider-label">
+                        <span>Seat Angle (Left ↔ Right)</span>
+                        <strong>
+                          {audioFx.stageAngle === 0
+                            ? 'Center'
+                            : audioFx.stageAngle < 0
+                              ? `${Math.abs(audioFx.stageAngle)}° Left`
+                              : `${audioFx.stageAngle}° Right`}
+                        </strong>
+                      </div>
+                      <input
+                        className="fx-range"
+                        type="range"
+                        min={-90}
+                        max={90}
+                        step={5}
+                        value={audioFx.stageAngle}
+                        onChange={(e) =>
+                          setAudioFx((prev) => ({ ...prev, presetId: 'custom', stageAngle: Number(e.target.value) }))
+                        }
+                      />
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#94a3b8' }}>
+                      Uses HRTF 3D positioning + room acoustics for headphones.
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="fx-card" style={{ gridColumn: '1 / -1' }}>
+                <h3>Sound Mixer</h3>
+                <div className="fx-grid" style={{ maxWidth: 'none' }}>
+                  <div className="fx-slider-row">
+                    <div className="fx-slider-label">
+                      <span>Sub Bass Boost</span>
+                      <strong>+{audioFx.subBassDb.toFixed(1)} dB</strong>
+                    </div>
+                    <input
+                      className="fx-range"
+                      type="range"
+                      min={0}
+                      max={12}
+                      step={0.5}
+                      value={audioFx.subBassDb}
+                      onChange={(e) =>
+                        setAudioFx((prev) => ({ ...prev, presetId: 'custom', subBassDb: Number(e.target.value) }))
+                      }
+                    />
+                  </div>
+                  <div className="fx-slider-row">
+                    <div className="fx-slider-label">
+                      <span>Stereo Width</span>
+                      <strong>{Math.round(audioFx.stereoWidth * 100)}%</strong>
+                    </div>
+                    <input
+                      className="fx-range"
+                      type="range"
+                      min={0}
+                      max={2}
+                      step={0.05}
+                      value={audioFx.stereoWidth}
+                      onChange={(e) =>
+                        setAudioFx((prev) => ({ ...prev, presetId: 'custom', stereoWidth: Number(e.target.value) }))
+                      }
+                    />
+                  </div>
+                  <div className="fx-slider-row">
+                    <div className="fx-slider-label">
+                      <span>L / R Balance</span>
+                      <strong>
+                        {audioFx.balance === 0
+                          ? 'Center'
+                          : audioFx.balance < 0
+                            ? `${Math.round(Math.abs(audioFx.balance) * 100)}% L`
+                            : `${Math.round(audioFx.balance * 100)}% R`}
+                      </strong>
+                    </div>
+                    <input
+                      className="fx-range"
+                      type="range"
+                      min={-1}
+                      max={1}
+                      step={0.05}
+                      value={audioFx.balance}
+                      onChange={(e) =>
+                        setAudioFx((prev) => ({ ...prev, presetId: 'custom', balance: Number(e.target.value) }))
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
           </>
         )}
 
