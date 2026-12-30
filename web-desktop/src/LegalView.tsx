@@ -1,4 +1,5 @@
 import { ShieldCheck, FileText, HeartHandshake, ExternalLink } from 'lucide-react';
+import { openExternalUrl } from './platform';
 
 export function LegalView() {
   return (
@@ -12,7 +13,16 @@ export function LegalView() {
         <p style={{ fontSize: 13.5, color: '#cbd5e1', lineHeight: 1.6, marginBottom: 10 }}>
           <strong>PureWave</strong> is a free, open-source music player licensed under{' '}
           <strong>GPL-3.0</strong>. It started life as a fork of{' '}
-          <a href="https://github.com/realidkroo/mochy-music" target="_blank" rel="noreferrer" style={{ color: '#38bdf8' }}>
+          <a
+            href="https://github.com/realidkroo/mochy-music"
+            target="_blank"
+            rel="noreferrer"
+            style={{ color: '#38bdf8' }}
+            onClick={(e) => {
+              e.preventDefault();
+              void openExternalUrl('https://github.com/realidkroo/mochy-music');
+            }}
+          >
             Mochy Music <ExternalLink size={12} style={{ verticalAlign: 'middle' }} />
           </a>{' '}
           by <strong>realidkroo</strong>.

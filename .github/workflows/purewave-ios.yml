@@ -1,0 +1,79 @@
+name: PureWave iOS IPA (Unsigned)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: [ 'purewave-ios-*' ]
+
+permissions:
+  contents: read
+
+jobs:
+  build_unsigned_ipa:
+    name: Build Unsigned PureWave iOS (.ipa)
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web-desktop/package-lock.json
+
+      - name: Install web-desktop dependencies & build bundle
+        working-directory: web-desktop
+        run: |
+          npm ci
+          npm run build
+
+      - name: Sync Capacitor iOS project
+        working-directory: web-desktop
+        run: npx cap sync ios
+
+      - name: Verify CocoaPods / workspace
+        working-directory: web-desktop/ios/App
+        run: |
+          if [ -f "Podfile" ]; then
+            echo "WORKSPACE_FLAG=-workspace App.xcworkspace" >> "$GITHUB_ENV"
+            pod install --repo-update
+          else
+            echo "WORKSPACE_FLAG=-project App.xcodeproj" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build unsigned PureWave.app (iphoneos Release)
+        working-directory: web-desktop/ios/App
+        run: |
+          xcodebuild \
+            $WORKSPACE_FLAG \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/PureWaveDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package PureWave-ios-unsigned.ipa
+        run: |
+          APP_PATH="$RUNNER_TEMP/PureWaveDerivedData/Build/Products/Release-iphoneos/App.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "::error::Expected app bundle not found at $APP_PATH"
+            exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/ipa_build"
+          mkdir -p "$RUNNER_TEMP/ipa_build/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa_build/Payload/PureWave.app"
+          cd "$RUNNER_TEMP/ipa_build"
+          zip -qry "$GITHUB_WORKSPACE/PureWave-ios-unsigned.ipa" Payload
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: purewave-ios-unsigned-ipa
+          path: PureWave-ios-unsigned.ipa
+          retention-days: 30

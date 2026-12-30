@@ -71,3 +71,46 @@ export function stripTransientUrl(track: Track): Track {
   }
   return track;
 }
+
+const VALID_SOURCES = new Set(['ytmusic', 'monochrome', 'jiosaavn', 'local']);
+
+function sanitizeTrack(raw: unknown): Track | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.id !== 'string' || typeof obj.title !== 'string' || typeof obj.artist !== 'string') {
+    return null;
+  }
+  if (typeof obj.source !== 'string' || !VALID_SOURCES.has(obj.source)) return null;
+  if (obj.artworkUrl !== undefined && (typeof obj.artworkUrl !== 'string' || !/^https:\/\//i.test(obj.artworkUrl))) {
+    delete obj.artworkUrl;
+  }
+  return stripTransientUrl(obj as unknown as Track);
+}
+
+export function parsePlaylistsBackup(rawJson: string): { liked: Track[]; playlists: Playlist[] } | null {
+  try {
+    const parsed: unknown = JSON.parse(rawJson);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const root = parsed as Record<string, unknown>;
+    const liked = Array.isArray(root.liked)
+      ? root.liked.map(sanitizeTrack).filter((t): t is Track => Boolean(t))
+      : [];
+    const playlists: Playlist[] = Array.isArray(root.playlists)
+      ? root.playlists
+          .filter((p): p is Record<string, unknown> => Boolean(p) && typeof p === 'object')
+          .map((p, idx) => ({
+            id: typeof p.id === 'string' && p.id.trim() ? p.id : `pl-import-${Date.now()}-${idx}`,
+            name: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : 'Imported Playlist',
+            description: typeof p.description === 'string' ? p.description : 'Imported PureWave playlist',
+            createdAt: typeof p.createdAt === 'number' ? p.createdAt : Date.now(),
+            tracks: Array.isArray(p.tracks)
+              ? p.tracks.map(sanitizeTrack).filter((t): t is Track => Boolean(t))
+              : [],
+          }))
+      : [];
+    if (liked.length === 0 && playlists.length === 0) return null;
+    return { liked, playlists };
+  } catch {
+    return null;
+  }
+}

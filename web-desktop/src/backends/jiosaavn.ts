@@ -1,4 +1,5 @@
 import CryptoJS from 'crypto-js';
+import { apiRequest } from '../platform';
 import type { Track } from './types';
 
 // Standard JioSaavn client endpoint & fixed DES key (same protocol as modules/jiosaavn/JioSaavnModule.kt)
@@ -36,7 +37,7 @@ export function decryptJioSaavnUrl(encrypted: string, preferredKbps: 320 | 160 |
 
 export async function searchJioSaavn(query: string, limit = 15): Promise<Track[]> {
   const url = `${SAAVN_API}?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=android&p=1&n=${limit}&q=${encodeURIComponent(query.trim())}`;
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  const res = await apiRequest('jiosaavn', url, { headers: { Accept: 'application/json' } });
   if (!res.ok) {
     throw new Error(`JioSaavn returned HTTP ${res.status}`);
   }

@@ -1,3 +1,4 @@
+import { apiRequest } from '../platform';
 import type { Track } from './types';
 
 // YouTube Music InnerTube WEB_REMIX search (catalog only; playback resolves to Monochrome FLAC / JioSaavn AAC)
@@ -56,10 +57,10 @@ export async function searchYouTubeMusic(query: string, limit = 15): Promise<Tra
     params: SONGS_FILTER_PARAMS,
   };
 
-  const res = await fetch(YTM_SEARCH_URL, {
+  const res = await apiRequest('ytmusic', YTM_SEARCH_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body,
   });
   if (!res.ok) {
     throw new Error(`YouTube Music returned HTTP ${res.status}`);

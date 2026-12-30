@@ -1,3 +1,4 @@
+import { apiRequest } from '../platform';
 import type { MonochromeKind, MonochromeServer, Track } from './types';
 
 export const DEFAULT_MONOCHROME_SERVER: MonochromeServer = {
@@ -134,7 +135,7 @@ export async function searchMonochrome(query: string, servers: MonochromeServer[
   let lastError: unknown;
   for (const server of servers) {
     try {
-      const res = await fetch(searchUrl(server, query), {
+      const res = await apiRequest('monochrome', searchUrl(server, query), {
         headers: headersFor(server.kind),
       });
       if (res.status === 401) {
@@ -167,7 +168,7 @@ export async function resolveMonochromeStream(track: Track): Promise<string> {
   const base = baseFor(server);
 
   if (server.kind === 'conductor') {
-    const res = await fetch(`${base}/v2/play/${encodeURIComponent(rawId)}?q=lossless`, {
+    const res = await apiRequest('monochrome', `${base}/v2/play/${encodeURIComponent(rawId)}?q=lossless`, {
       headers: headersFor('conductor'),
     });
     if (res.status === 401) {
@@ -188,10 +189,10 @@ export async function resolveMonochromeStream(track: Track): Promise<string> {
   }
 
   if (server.kind === 'relay') {
-    const res = await fetch(`${base}/s/${encodeURIComponent(rawId)}?q=flac`, {
+    const res = await apiRequest('monochrome', `${base}/s/${encodeURIComponent(rawId)}?q=flac`, {
       headers: headersFor('relay'),
     });
-    const link = res.headers.get('X-Relay-Stream');
+    const link = res.getHeader('X-Relay-Stream');
     if (link && isAllowedServerUrl(link)) return link;
     throw new Error('Relay server did not return a playable stream URL.');
   }

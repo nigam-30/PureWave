@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ChevronDown,
   Disc3,
   Download,
   FolderOpen,
@@ -18,6 +19,7 @@ import {
   SkipBack,
   SkipForward,
   Trash2,
+  Upload,
   Volume2,
   X,
 } from 'lucide-react';
@@ -35,10 +37,12 @@ import type {
   Track,
 } from './backends/types';
 import { LegalView } from './LegalView';
+import { exportJsonBackup, isNativeIos, openExternalUrl } from './platform';
 import {
   loadLiked,
   loadPlaylists,
   loadRecent,
+  parsePlaylistsBackup,
   saveLiked,
   savePlaylists,
   saveRecent,
@@ -75,7 +79,9 @@ function getGreeting(): string {
 
 export function App() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const prefetchedStreamRef = useRef<{ trackId: string; resolved: Awaited<ReturnType<typeof resolveTrackStream>> } | null>(null);
   const [tab, setTab] = useState<Tab>('home');
+  const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
 
   // Home state
   const [activeMood, setActiveMood] = useState(MOODS[0]);
@@ -145,8 +151,68 @@ export function App() {
   }, [recentTracks]);
 
   useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = volume;
+    // On iOS, audio.volume is read-only (controlled by hardware buttons).
+    if (audioRef.current && !isNativeIos()) audioRef.current.volume = volume;
   }, [volume]);
+
+  // Wire up Media Session API for lock screen, Control Center, Dynamic Island, and AirPods controls.
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    if (!currentTrack) {
+      ms.metadata = null;
+      return;
+    }
+    try {
+      ms.metadata = new MediaMetadata({
+        title: currentTrack.title,
+        artist: currentTrack.artist,
+        album: currentTrack.album || 'PureWave',
+        artwork: currentTrack.artworkUrl
+          ? [
+              { src: currentTrack.artworkUrl, sizes: '512x512', type: 'image/jpeg' },
+              { src: currentTrack.artworkUrl, sizes: '256x256', type: 'image/jpeg' },
+            ]
+          : [{ src: './icon-512.png', sizes: '512x512', type: 'image/png' }],
+      });
+    } catch {
+      // Ignore MediaMetadata errors on older browsers
+    }
+    try {
+      ms.setActionHandler('play', () => {
+        audioRef.current?.play().catch(() => {});
+      });
+      ms.setActionHandler('pause', () => {
+        audioRef.current?.pause();
+      });
+      ms.setActionHandler('previoustrack', () => stepTrack(-1));
+      ms.setActionHandler('nexttrack', () => stepTrack(1));
+      ms.setActionHandler('seekto', (details) => {
+        if (audioRef.current && typeof details.seekTime === 'number') {
+          audioRef.current.currentTime = details.seekTime;
+          setCurrentTime(details.seekTime);
+        }
+      });
+    } catch {
+      // Some platforms do not implement all action handlers
+    }
+  }, [currentTrack?.id, currentTrack?.artworkUrl, queue, currentIndex]);
+
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+      if (duration > 0 && Number.isFinite(duration) && Number.isFinite(currentTime)) {
+        navigator.mediaSession.setPositionState?.({
+          duration,
+          playbackRate: 1,
+          position: Math.min(Math.max(0, currentTime), duration),
+        });
+      }
+    } catch {
+      // Ignore position state errors on unsupported WebViews
+    }
+  }, [isPlaying, duration, currentTime]);
 
   // Auto-load Home feed when mood changes
   useEffect(() => {
@@ -237,7 +303,12 @@ export function App() {
     setPlaybackError(null);
     setIsLoadingStream(true);
     try {
-      const resolved = await resolveTrackStream(track, servers, jioSaavnKbps);
+      const cached = prefetchedStreamRef.current;
+      const resolved =
+        cached && cached.trackId === track.id
+          ? cached.resolved
+          : await resolveTrackStream(track, servers, jioSaavnKbps);
+      prefetchedStreamRef.current = null;
       const updatedTrack: Track = {
         ...track,
         qualityLabel: resolved.qualityLabel,
@@ -251,6 +322,18 @@ export function App() {
       audioRef.current.src = resolved.url;
       await audioRef.current.play();
       setIsPlaying(true);
+
+      // Pre-resolve next track URL so iOS background auto-advance avoids long async delays.
+      if (list.length > 1) {
+        const nextTrack = list[(index + 1) % list.length];
+        if (nextTrack && nextTrack.id !== track.id) {
+          resolveTrackStream(nextTrack, servers, jioSaavnKbps)
+            .then((nextResolved) => {
+              prefetchedStreamRef.current = { trackId: nextTrack.id, resolved: nextResolved };
+            })
+            .catch(() => {});
+        }
+      }
     } catch (err) {
       setIsPlaying(false);
       setPlaybackError(err instanceof Error ? err.message : 'Unable to start stream.');
@@ -324,16 +407,46 @@ export function App() {
     showToast('Playlist deleted');
   }
 
-  function exportPlaylistsBackup() {
-    const data = JSON.stringify({ app: 'PureWave', exportedAt: new Date().toISOString(), liked: likedTracks, playlists }, null, 2);
-    const blob = new Blob([data], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'purewave-playlists-backup.json';
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Playlists backup exported');
+  async function exportPlaylistsBackup() {
+    try {
+      const data = JSON.stringify(
+        { app: 'PureWave', exportedAt: new Date().toISOString(), liked: likedTracks, playlists },
+        null,
+        2,
+      );
+      await exportJsonBackup('purewave-playlists-backup.json', data);
+      showToast('Playlists backup exported');
+    } catch (err) {
+      showToast(err instanceof Error ? `Export failed: ${err.message}` : 'Export failed');
+    }
+  }
+
+  async function handleImportBackup(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parsePlaylistsBackup(text);
+      if (!parsed) {
+        showToast('Invalid or empty backup JSON file.');
+        return;
+      }
+      if (parsed.liked.length > 0) {
+        setLikedTracks((prev) => {
+          const seen = new Set(prev.map((t) => t.id));
+          return [...prev, ...parsed.liked.filter((t) => !seen.has(t.id))];
+        });
+      }
+      if (parsed.playlists.length > 0) {
+        setPlaylists((prev) => {
+          const seen = new Set(prev.map((p) => p.id));
+          return [...prev, ...parsed.playlists.filter((p) => !seen.has(p.id))];
+        });
+      }
+      showToast(`Imported ${parsed.playlists.length} playlist(s) & ${parsed.liked.length} liked track(s)`);
+    } catch {
+      showToast('Could not read backup file.');
+    }
   }
 
   function togglePlayPause() {
@@ -479,12 +592,28 @@ export function App() {
     <div className="app-shell">
       <audio
         ref={audioRef}
+        playsInline
+        preload="auto"
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
         onEnded={() => stepTrack(1)}
       />
+
+      <header className="mobile-header">
+        <div className="brand">
+          <img src="./purewave-logo.svg" alt="PureWave logo" />
+          <div className="brand-title">PureWave</div>
+        </div>
+        <button
+          className="icon-btn"
+          title="About & Legal"
+          onClick={() => setTab('legal')}
+        >
+          <ShieldCheck size={19} />
+        </button>
+      </header>
 
       <aside className="sidebar">
         <div className="brand">
@@ -532,7 +661,15 @@ export function App() {
           <strong>PureWave</strong> is 100% client-side &amp; GPL-3.0 open source.
           <br />
           Forked from{' '}
-          <a href="https://github.com/realidkroo/mochy-music" target="_blank" rel="noreferrer">
+          <a
+            href="https://github.com/realidkroo/mochy-music"
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => {
+              e.preventDefault();
+              void openExternalUrl('https://github.com/realidkroo/mochy-music');
+            }}
+          >
             Mochy Music
           </a>{' '}
           by realidkroo. Uses YouTube Music, Monochrome, JioSaavn &amp; LRCLib.
@@ -709,11 +846,36 @@ export function App() {
 
         {tab === 'playlists' && !openedPlaylist && (
           <>
+            <div className="mobile-subnav">
+              <button className="mood-chip active" onClick={() => setTab('playlists')}>
+                Playlists ({playlists.length + 1})
+              </button>
+              <button className="mood-chip" onClick={() => setTab('local')}>
+                Local Files ({localTracks.length})
+              </button>
+              <button className="mood-chip" onClick={() => setTab('queue')}>
+                Queue ({queue.length})
+              </button>
+            </div>
             <div className="playlist-header">
               <div className="section-title" style={{ marginBottom: 0 }}>Your Playlists</div>
-              <button className="btn-secondary" onClick={exportPlaylistsBackup} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Download size={14} /> Export JSON
-              </button>
+              <div className="playlist-actions">
+                <label className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Upload size={14} /> Import JSON
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    hidden
+                    onChange={(e) => {
+                      void handleImportBackup(e.target.files);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                <button className="btn-secondary" onClick={() => void exportPlaylistsBackup()} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Download size={14} /> Export JSON
+                </button>
+              </div>
             </div>
 
             <form className="create-form" onSubmit={createPlaylist}>
@@ -812,6 +974,17 @@ export function App() {
 
         {tab === 'queue' && (
           <>
+            <div className="mobile-subnav">
+              <button className="mood-chip" onClick={() => { setTab('playlists'); setOpenPlaylistId(null); }}>
+                Playlists ({playlists.length + 1})
+              </button>
+              <button className="mood-chip" onClick={() => setTab('local')}>
+                Local Files ({localTracks.length})
+              </button>
+              <button className="mood-chip active" onClick={() => setTab('queue')}>
+                Queue ({queue.length})
+              </button>
+            </div>
             <div className="section-title">Playback Queue</div>
             {queue.length === 0 ? (
               <div className="notice">Your queue is empty. Play a song from Home, Search, or Local Files.</div>
@@ -859,6 +1032,17 @@ export function App() {
 
         {tab === 'local' && (
           <>
+            <div className="mobile-subnav">
+              <button className="mood-chip" onClick={() => { setTab('playlists'); setOpenPlaylistId(null); }}>
+                Playlists ({playlists.length + 1})
+              </button>
+              <button className="mood-chip active" onClick={() => setTab('local')}>
+                Local Files ({localTracks.length})
+              </button>
+              <button className="mood-chip" onClick={() => setTab('queue')}>
+                Queue ({queue.length})
+              </button>
+            </div>
             <div className="section-title">Local Audio Files</div>
             <div
               className="dropzone"
@@ -869,8 +1053,16 @@ export function App() {
               }}
             >
               <FolderOpen size={30} color="#a78bfa" />
-              <h3>Drop FLAC, MP3, M4A, OGG, or WAV files here</h3>
-              <p>Played directly inside your browser/desktop with zero uploads.</p>
+              <h3>
+                {isNativeIos()
+                  ? 'Pick FLAC, MP3, M4A, AAC, or WAV files'
+                  : 'Drop FLAC, MP3, M4A, OGG, or WAV files here'}
+              </h3>
+              <p>
+                {isNativeIos()
+                  ? 'Played locally from the Files app with zero uploads. Note: iOS does not reliably play .ogg Vorbis.'
+                  : 'Played directly inside your browser/desktop with zero uploads.'}
+              </p>
               <label className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                 Choose Files
                 <input
@@ -957,12 +1149,35 @@ export function App() {
                 </div>
               ))}
             </div>
+            <div className="settings-card mobile-only-credit">
+              <h3>About &amp; Open-Source Credits</h3>
+              <p style={{ fontSize: 12.5, color: '#94a3b8', lineHeight: 1.55, marginBottom: 10 }}>
+                <strong>PureWave</strong> is free, GPL-3.0 open source, built as a fork of Mochy Music by realidkroo
+                (with ViviMusic &amp; Metrolist foundations). Zero ads, zero tracking.
+              </p>
+              <button className="btn-secondary" onClick={() => setTab('legal')}>
+                Open About, Credits &amp; Legal
+              </button>
+            </div>
           </>
         )}
         {tab === 'legal' && <LegalView />}
       </main>
 
-      <footer className="player-bar">
+      <footer
+        className="player-bar"
+        onClick={() => {
+          if (window.matchMedia('(max-width: 820px)').matches && currentTrack) {
+            setNowPlayingOpen(true);
+          }
+        }}
+      >
+        <div className="mini-progress-track">
+          <div
+            className="mini-progress-fill"
+            style={{ width: `${duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0}%` }}
+          />
+        </div>
         <div className="now-playing">
           {currentTrack?.artworkUrl ? (
             <img src={currentTrack.artworkUrl} alt="" />
@@ -991,7 +1206,7 @@ export function App() {
         </div>
 
         <div className="controls-center">
-          <div className="buttons">
+          <div className="buttons" onClick={(e) => e.stopPropagation()}>
             <button className="icon-btn" onClick={() => stepTrack(-1)} title="Previous">
               <SkipBack size={18} />
             </button>
@@ -1042,6 +1257,129 @@ export function App() {
           />
         </div>
       </footer>
+
+      <nav className="mobile-bottom-nav" aria-label="Primary navigation">
+        <button className={`mobile-tab-btn ${tab === 'home' ? 'active' : ''}`} onClick={() => setTab('home')}>
+          <Home size={19} />
+          <span>Home</span>
+        </button>
+        <button className={`mobile-tab-btn ${tab === 'search' ? 'active' : ''}`} onClick={() => setTab('search')}>
+          <Search size={19} />
+          <span>Search</span>
+        </button>
+        <button
+          className={`mobile-tab-btn ${tab === 'playlists' || tab === 'local' || tab === 'queue' ? 'active' : ''}`}
+          onClick={() => {
+            setTab('playlists');
+            setOpenPlaylistId(null);
+          }}
+        >
+          <ListMusic size={19} />
+          <span>Library</span>
+        </button>
+        <button
+          className={`mobile-tab-btn ${tab === 'settings' || tab === 'legal' ? 'active' : ''}`}
+          onClick={() => setTab('settings')}
+        >
+          <Settings size={19} />
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      {nowPlayingOpen && currentTrack && (
+        <div className="np-backdrop" role="dialog" aria-label="Now Playing">
+          <div className="np-header">
+            <button className="icon-btn" onClick={() => setNowPlayingOpen(false)} aria-label="Close">
+              <ChevronDown size={24} />
+            </button>
+            <span className="np-label">Now Playing</span>
+            <span className={`badge ${currentTrack.resolvedFrom ?? currentTrack.source}`}>
+              {currentTrack.qualityLabel}
+            </span>
+          </div>
+
+          <div className="np-art-wrap">
+            {currentTrack.artworkUrl ? (
+              <img src={currentTrack.artworkUrl} alt="" />
+            ) : (
+              <img src="./purewave-logo.svg" alt="PureWave" />
+            )}
+          </div>
+
+          <div className="np-meta-row">
+            <div style={{ minWidth: 0 }}>
+              <div className="np-title">{currentTrack.title}</div>
+              <div className="np-artist">{currentTrack.artist}</div>
+            </div>
+            <button
+              className={`icon-btn ${likedIds.has(currentTrack.id) ? 'heart-active' : ''}`}
+              onClick={() => toggleLike(currentTrack)}
+              aria-label={likedIds.has(currentTrack.id) ? 'Unlike' : 'Like'}
+            >
+              <Heart size={22} fill={likedIds.has(currentTrack.id) ? 'currentColor' : 'none'} />
+            </button>
+          </div>
+
+          <div className="seek-row" style={{ display: 'flex' }}>
+            <span>{fmtTime(currentTime)}</span>
+            <input
+              type="range"
+              className="range"
+              min={0}
+              max={duration || 1}
+              step={0.1}
+              value={Math.min(currentTime, duration || 1)}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (audioRef.current) audioRef.current.currentTime = v;
+                setCurrentTime(v);
+              }}
+            />
+            <span>{fmtTime(duration)}</span>
+          </div>
+
+          <div className="np-controls">
+            <button className="icon-btn" onClick={() => stepTrack(-1)} aria-label="Previous">
+              <SkipBack size={26} />
+            </button>
+            <button className="np-play-btn" onClick={togglePlayPause} aria-label={isPlaying ? 'Pause' : 'Play'}>
+              {isLoadingStream ? <Disc3 size={26} /> : isPlaying ? <Pause size={26} /> : <Play size={26} />}
+            </button>
+            <button className="icon-btn" onClick={() => stepTrack(1)} aria-label="Next">
+              <SkipForward size={26} />
+            </button>
+          </div>
+
+          <div className="np-footer-actions">
+            <button
+              className="np-pill-btn"
+              onClick={() => {
+                setNowPlayingOpen(false);
+                setTab('lyrics');
+              }}
+            >
+              <Mic2 size={16} /> Lyrics
+            </button>
+            <button
+              className="np-pill-btn"
+              onClick={() => {
+                setNowPlayingOpen(false);
+                setTab('queue');
+              }}
+            >
+              <ListPlus size={16} /> Queue ({queue.length})
+            </button>
+            <button
+              className="np-pill-btn"
+              onClick={() => {
+                setPickerTrack(currentTrack);
+              }}
+            >
+              <Plus size={16} /> Playlist
+            </button>
+          </div>
+        </div>
+      )}
 
       {pickerTrack && (
         <div className="modal-backdrop" onClick={() => setPickerTrack(null)}>

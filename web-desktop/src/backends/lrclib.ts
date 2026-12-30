@@ -1,3 +1,4 @@
+import { apiRequest } from '../platform';
 import type { LyricsLine, LyricsResult, Track } from './types';
 
 const LRC_LINE_RE = /^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$/;
@@ -27,7 +28,7 @@ export async function fetchLyrics(track: Track): Promise<LyricsResult | null> {
   if (track.durationSec) params.set('duration', String(Math.round(track.durationSec)));
 
   try {
-    const res = await fetch(`https://lrclib.net/api/get?${params.toString()}`);
+    const res = await apiRequest('lrclib', `https://lrclib.net/api/get?${params.toString()}`);
     if (res.ok) {
       const data = (await res.json()) as { syncedLyrics?: string; plainLyrics?: string };
       const synced = data.syncedLyrics ? parseLrc(data.syncedLyrics) : [];
@@ -41,7 +42,7 @@ export async function fetchLyrics(track: Track): Promise<LyricsResult | null> {
 
   try {
     const q = encodeURIComponent(`${track.title} ${track.artist.split(',')[0]}`);
-    const res = await fetch(`https://lrclib.net/api/search?q=${q}`);
+    const res = await apiRequest('lrclib', `https://lrclib.net/api/search?q=${q}`);
     if (!res.ok) return null;
     const list = (await res.json()) as Array<{ syncedLyrics?: string; plainLyrics?: string }>;
     const best = list.find((item) => item.syncedLyrics) ?? list.find((item) => item.plainLyrics);
