@@ -121,6 +121,53 @@ export async function apiRequest(
   };
 }
 
+/**
+ * Sends a generic GET/POST request for text responses (used by playlist importer for Spotify, Apple Music,
+ * Tidal, Deezer, and short links). Uses CapacitorHttp on native iOS and fetch() on Web/Electron.
+ */
+export async function externalFetchText(
+  url: string,
+  options: { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string; signal?: AbortSignal } = {},
+): Promise<{ ok: boolean; status: number; url: string; text: string; headers: Record<string, string> }> {
+  const method = options.method ?? 'GET';
+  const headers: Record<string, string> = { ...(options.headers ?? {}) };
+
+  if (isNativeApp()) {
+    headers['User-Agent'] = MOBILE_SAFARI_UA;
+    headers['Accept-Language'] = 'en-US,en;q=0.9';
+    const res = await CapacitorHttp.request({
+      url,
+      method,
+      headers,
+      ...(options.body !== undefined ? { data: options.body } : {}),
+      responseType: 'text',
+    });
+    const text = typeof res.data === 'string' ? res.data : JSON.stringify(res.data ?? '');
+    return {
+      ok: res.status >= 200 && res.status < 300,
+      status: res.status,
+      url: res.url || url,
+      text,
+      headers: normalizeHeaders(res.headers as Record<string, string>),
+    };
+  }
+
+  const res = await fetch(url, {
+    method,
+    headers,
+    body: options.body,
+    signal: options.signal,
+  });
+  const text = await res.text();
+  return {
+    ok: res.ok,
+    status: res.status,
+    url: res.url || url,
+    text,
+    headers: normalizeHeaders(res.headers),
+  };
+}
+
 /** Opens an external https:// URL in Safari (iOS) or a new tab (Web/Electron). */
 export async function openExternalUrl(url: string): Promise<void> {
   if (!/^https:\/\//i.test(url)) return;

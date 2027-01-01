@@ -8,9 +8,26 @@ const UA =
 const API_URL_FILTER = {
   urls: [
     'https://*.youtube.com/*',
+    'https://youtu.be/*',
     'https://www.jiosaavn.com/*',
     'https://*.monochrome.st/*',
     'https://lrclib.net/*',
+    'https://open.spotify.com/*',
+    'https://spotify.link/*',
+    'https://spotify.app.link/*',
+    'https://spoti.fi/*',
+    'https://music.apple.com/*',
+    'https://itunes.apple.com/*',
+    'https://apple.co/*',
+    'https://api.tidal.com/*',
+    'https://tidal.com/*',
+    'https://listen.tidal.com/*',
+    'https://link.tidal.com/*',
+    'https://api.deezer.com/*',
+    'https://*.deezer.com/*',
+    'https://deezer.page.link/*',
+    'https://link.deezer.com/*',
+    'https://dzr.page.link/*',
   ],
 };
 

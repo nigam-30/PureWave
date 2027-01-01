@@ -6,6 +6,7 @@ import {
   FolderOpen,
   Heart,
   Home,
+  Link2,
   ListMusic,
   ListPlus,
   Mic2,
@@ -15,6 +16,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Shuffle,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -49,6 +51,14 @@ import type {
   MonochromeServer,
   Track,
 } from './backends/types';
+import {
+  detectLinkSource,
+  fetchPlaylistFromLink,
+  linkSourceLabel,
+  parseImportCsv,
+  resolveParsedImport,
+  type ParsedPlaylistImport,
+} from './importer';
 import { LegalView } from './LegalView';
 import { exportJsonBackup, isNativeIos, openExternalUrl } from './platform';
 import {
@@ -130,6 +140,14 @@ export function App() {
   const [newPlName, setNewPlName] = useState('');
   const [newPlDesc, setNewPlDesc] = useState('');
   const [pickerTrack, setPickerTrack] = useState<Track | null>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importLink, setImportLink] = useState('');
+  const [importBusy, setImportBusy] = useState(false);
+  const [importStatus, setImportStatus] = useState('');
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importSummary, setImportSummary] = useState<{ text: string; warnings: string[] } | null>(null);
+  const importAbortRef = useRef<AbortController | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   // Local files
@@ -531,6 +549,114 @@ export function App() {
     }
   }
 
+  async function runResolvedImport(parsed: ParsedPlaylistImport, controller: AbortController) {
+    const totalRaw =
+      parsed.liked.length + Object.values(parsed.playlists).reduce((sum, list) => sum + list.length, 0);
+    if (totalRaw === 0) {
+      throw new Error('No importable songs were found.');
+    }
+
+    setImportProgress({ done: 0, total: totalRaw });
+    setImportStatus(`Matching ${totalRaw} song(s) from ${parsed.sourceLabel}…`);
+
+    const resolved = await resolveParsedImport(
+      parsed,
+      (done, total, currentTitle) => {
+        setImportProgress({ done, total });
+        setImportStatus(`Matched ${done}/${total} — ${currentTitle}`);
+      },
+      controller.signal,
+    );
+
+    if (resolved.liked.length > 0) {
+      setLikedTracks((prev) => {
+        const seen = new Set(prev.map((t) => t.id));
+        return [...prev, ...resolved.liked.filter((t) => !seen.has(t.id))];
+      });
+    }
+
+    if (resolved.playlists.length > 0) {
+      const now = Date.now();
+      setPlaylists((prev) => [
+        ...resolved.playlists.map((pl, idx) => ({
+          id: `pl-import-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          name: pl.name,
+          description: pl.description,
+          createdAt: now + idx,
+          tracks: pl.tracks,
+        })),
+        ...prev,
+      ]);
+    }
+
+    const cancelledNote = controller.signal.aborted ? ' (stopped early)' : '';
+    const unmatchedNote = resolved.unmatchedCount > 0 ? ` • ${resolved.unmatchedCount} unmatched` : '';
+    const summaryText = `Imported ${resolved.matchedCount}/${resolved.totalCount} song(s) into ${resolved.playlists.length} playlist(s)${resolved.liked.length > 0 ? ` and ${resolved.liked.length} liked` : ''}${unmatchedNote}${cancelledNote}.`;
+    setImportSummary({ text: summaryText, warnings: resolved.warnings });
+    showToast(`Imported ${resolved.matchedCount} song(s) from ${parsed.sourceLabel}`);
+  }
+
+  async function handleImportFromLink(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    const raw = importLink.trim();
+    if (!raw || importBusy) return;
+    const controller = new AbortController();
+    importAbortRef.current = controller;
+    setImportBusy(true);
+    setImportError(null);
+    setImportSummary(null);
+    setImportProgress(null);
+    setImportStatus('Fetching playlist metadata…');
+    try {
+      const parsed = await fetchPlaylistFromLink(raw, controller.signal);
+      if (controller.signal.aborted) return;
+      await runResolvedImport(parsed, controller);
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setImportError(err instanceof Error ? err.message : 'Could not import playlist from link.');
+      }
+    } finally {
+      setImportBusy(false);
+      setImportStatus('');
+      importAbortRef.current = null;
+    }
+  }
+
+  async function handleImportCsvFile(files: FileList | null) {
+    const file = files?.[0];
+    if (!file || importBusy) return;
+    const controller = new AbortController();
+    importAbortRef.current = controller;
+    setImportBusy(true);
+    setImportError(null);
+    setImportSummary(null);
+    setImportProgress(null);
+    setImportStatus(`Reading ${file.name}…`);
+    try {
+      const text = await file.text();
+      const fallbackName = file.name.replace(/\.csv$/i, '').trim() || 'Imported Playlist';
+      const parsed = parseImportCsv(text, fallbackName);
+      await runResolvedImport(parsed, controller);
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setImportError(err instanceof Error ? err.message : 'Could not read CSV file.');
+      }
+    } finally {
+      setImportBusy(false);
+      setImportStatus('');
+      importAbortRef.current = null;
+    }
+  }
+
+  function closeImportModal() {
+    if (importBusy) return;
+    setImportModalOpen(false);
+    setImportError(null);
+    setImportSummary(null);
+    setImportProgress(null);
+    setImportStatus('');
+  }
+
   async function handleImportBackup(files: FileList | null) {
     const file = files?.[0];
     if (!file) return;
@@ -847,6 +973,50 @@ export function App() {
               ))}
             </div>
 
+            <div style={{ marginBottom: 24 }}>
+              <div className="playlist-header" style={{ marginBottom: 12 }}>
+                <div className="section-title" style={{ marginBottom: 0 }}>Your Playlists</div>
+                <button
+                  className="btn-secondary"
+                  style={{ height: 30, padding: '0 12px', fontSize: 12 }}
+                  onClick={() => {
+                    setOpenPlaylistId(null);
+                    setTab('playlists');
+                  }}
+                >
+                  See all
+                </button>
+              </div>
+              <div className="playlist-grid">
+                <div
+                  className="playlist-card liked"
+                  onClick={() => {
+                    setOpenPlaylistId('liked');
+                    setTab('playlists');
+                  }}
+                >
+                  <div className="playlist-cover"><Heart size={22} color="#fb7185" fill="#fb7185" /></div>
+                  <div className="card-title">Liked Songs</div>
+                  <div className="card-sub">{likedTracks.length} saved tracks</div>
+                </div>
+
+                {playlists.slice(0, 7).map((pl) => (
+                  <div
+                    key={pl.id}
+                    className="playlist-card"
+                    onClick={() => {
+                      setOpenPlaylistId(pl.id);
+                      setTab('playlists');
+                    }}
+                  >
+                    <div className="playlist-cover"><ListMusic size={22} color="#a78bfa" /></div>
+                    <div className="card-title">{pl.name}</div>
+                    <div className="card-sub" style={{ color: '#bae6fd' }}>{pl.tracks.length} tracks</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             {pickedSeedLabel && (pickedLoading || pickedForYou.length > 0) && (
               <div style={{ marginBottom: 24 }}>
                 <div className="section-title">Picked For You — Because you played {pickedSeedLabel}</div>
@@ -1062,6 +1232,17 @@ export function App() {
             <div className="playlist-header">
               <div className="section-title" style={{ marginBottom: 0 }}>Your Playlists</div>
               <div className="playlist-actions">
+                <button
+                  className="btn-primary"
+                  onClick={() => {
+                    setImportError(null);
+                    setImportSummary(null);
+                    setImportModalOpen(true);
+                  }}
+                  style={{ height: 34, padding: '0 14px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Link2 size={14} /> Import Playlist
+                </button>
                 <label className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <Upload size={14} /> Import JSON
                   <input
@@ -1143,13 +1324,29 @@ export function App() {
               </div>
               <div className="playlist-actions">
                 {openedPlaylist.tracks.length > 0 && (
-                  <button
-                    className="btn-primary"
-                    style={{ height: 36, padding: '0 16px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                    onClick={() => void playTrackAt(openedPlaylist.tracks, 0)}
-                  >
-                    <Play size={14} fill="currentColor" /> Play All
-                  </button>
+                  <>
+                    <button
+                      className="btn-primary"
+                      style={{ height: 36, padding: '0 16px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      onClick={() => void playTrackAt(openedPlaylist.tracks, 0)}
+                    >
+                      <Play size={14} fill="currentColor" /> Play All
+                    </button>
+                    <button
+                      className="btn-secondary"
+                      style={{ height: 36, padding: '0 16px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      onClick={() => {
+                        const shuffled = [...openedPlaylist.tracks];
+                        for (let i = shuffled.length - 1; i > 0; i--) {
+                          const j = Math.floor(Math.random() * (i + 1));
+                          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+                        }
+                        void playTrackAt(shuffled, 0);
+                      }}
+                    >
+                      <Shuffle size={14} /> Shuffle
+                    </button>
+                  </>
                 )}
                 {openedPlaylist.id !== 'liked' && (
                   <button className="btn-secondary" onClick={() => deletePlaylist(openedPlaylist.id)}>
@@ -2067,6 +2264,123 @@ export function App() {
             >
               <Plus size={16} /> Playlist
             </button>
+          </div>
+        </div>
+      )}
+
+      {importModalOpen && (
+        <div className="modal-backdrop" onClick={closeImportModal}>
+          <div className="modal-card" style={{ maxWidth: 480, gap: 12 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <Link2 size={17} color="#38bdf8" /> Import Playlist
+              </h3>
+              <button className="icon-btn" onClick={closeImportModal} disabled={importBusy} aria-label="Close">
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="card-sub">
+              Paste a public link from <strong>Spotify</strong>, <strong>Apple Music</strong>, <strong>Tidal</strong>,{' '}
+              <strong>Deezer</strong>, or <strong>YouTube Music</strong> — or import a CSV from TuneMyMusic, Exportify,
+              or Mochy Music.
+            </div>
+
+            <form onSubmit={(e) => void handleImportFromLink(e)} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <input
+                className="server-input"
+                placeholder="https://open.spotify.com/playlist/… or music.apple.com/…"
+                value={importLink}
+                disabled={importBusy}
+                onChange={(e) => setImportLink(e.target.value)}
+                autoFocus
+              />
+              {importLink.trim() && detectLinkSource(importLink) && (
+                <div className="card-sub" style={{ color: '#bae6fd' }}>
+                  Detected: <strong>{linkSourceLabel(detectLinkSource(importLink)!)}</strong>
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={importBusy || !importLink.trim()}
+                  style={{ height: 36, padding: '0 16px', flex: 1 }}
+                >
+                  {importBusy ? 'Importing…' : 'Import from Link'}
+                </button>
+                <label
+                  className="btn-secondary"
+                  style={{
+                    height: 36,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    opacity: importBusy ? 0.55 : 1,
+                    pointerEvents: importBusy ? 'none' : 'auto',
+                  }}
+                >
+                  <Upload size={14} /> Import CSV
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    hidden
+                    disabled={importBusy}
+                    onChange={(e) => {
+                      void handleImportCsvFile(e.target.files);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+            </form>
+
+            {importBusy && (
+              <div className="notice" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ fontSize: 13 }}>{importStatus || 'Working…'}</div>
+                {importProgress && importProgress.total > 0 && (
+                  <div
+                    style={{
+                      width: '100%',
+                      height: 6,
+                      borderRadius: 99,
+                      background: 'rgba(255,255,255,0.12)',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: `${Math.min(100, Math.round((importProgress.done / importProgress.total) * 100))}%`,
+                        height: '100%',
+                        background: 'linear-gradient(90deg, #38bdf8, #a78bfa)',
+                        transition: 'width 180ms ease',
+                      }}
+                    />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ alignSelf: 'flex-start', height: 30, fontSize: 12 }}
+                  onClick={() => importAbortRef.current?.abort()}
+                >
+                  Stop Import
+                </button>
+              </div>
+            )}
+
+            {importError && <div className="notice error">{importError}</div>}
+
+            {importSummary && (
+              <div className="notice" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div>{importSummary.text}</div>
+                {importSummary.warnings.map((w, i) => (
+                  <div key={i} className="card-sub" style={{ color: '#fde68a' }}>
+                    {w}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

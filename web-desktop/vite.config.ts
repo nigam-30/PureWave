@@ -35,6 +35,38 @@ export default defineConfig({
           Referer: 'https://music.youtube.com/',
         },
       },
+      '/proxy/spotify': {
+        target: 'https://open.spotify.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/proxy\/spotify/, ''),
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+        },
+      },
+      '/proxy/apple': {
+        target: 'https://music.apple.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/proxy\/apple/, ''),
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+        },
+      },
+      '/proxy/tidal': {
+        target: 'https://api.tidal.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/proxy\/tidal/, ''),
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+        },
+      },
+      '/proxy/deezer': {
+        target: 'https://api.deezer.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/proxy\/deezer/, ''),
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+        },
+      },
     },
   },
 });
