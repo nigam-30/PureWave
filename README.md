@@ -22,8 +22,8 @@
 
 PureWave brings a sleek dark **Vinyl Wave** interface together with **100% client-side** streaming across Android, Windows Desktop, and Web — no custom backend servers, no ads, and no personal data sent anywhere.
 
-- **Android App (`v10.6.7`)** — Full Jetpack Compose + Material 3 player powered by the Mochy Music `10.6.7` / BYOS architecture (`com.purewave.music`), Media3 ExoPlayer, FFmpeg decoder, native C++ Audio Lab DSP, Android Auto, custom Vinyl Wave splash/intro animation, and hardened security checks.
-- **Windows Desktop App (`web-desktop/`, `v1.0.1`)** — Electron desktop client (`PureWave Setup 1.0.1.exe`, NSIS installer) with `webSecurity` + `sandbox` enabled, strict CSP, HTTPS validation, and scoped API access to YouTube Music (InnerTube), Monochrome FLAC, JioSaavn AAC, and LRCLib.
+- **Android App (`v1.0.3`)** — Full Jetpack Compose + Material 3 player powered by the Mochy Music `10.6.7` / BYOS architecture (`com.purewave.music`), Media3 ExoPlayer, FFmpeg decoder, native C++ Audio Lab DSP, Android Auto, custom Vinyl Wave splash/intro animation, `purewave-*` exports, dedicated `android-v*` updater, and hardened security checks.
+- **Windows Desktop App (`web-desktop/`, `v1.0.3`)** — Electron desktop client (`PureWave Setup 1.0.3.exe`, NSIS installer) with `webSecurity` + `sandbox` enabled, strict CSP, HTTPS validation, Audio FX & 3D Stage, Playlist Import (links & CSV), Queue Autoplay Radio, System Tray, global media keys, keyboard shortcuts, window state persistence, and scoped API access to YouTube Music (InnerTube), Monochrome FLAC, JioSaavn AAC, and LRCLib.
 - **Web Client (`web-desktop/`)** — React + Vite + TypeScript player with local dev proxies, drag-and-drop local audio, Home mood shelves, Playlists, Liked Songs, and synced lyrics.
 
 ---
@@ -40,7 +40,9 @@ PureWave brings a sleek dark **Vinyl Wave** interface together with **100% clien
 | **Synced Lyrics (LRCLib & more)** | ✅ | ✅ |
 | **Home Page, Mood Shelves & Playlists** | ✅ | ✅ |
 | **Local Audio Files Playback** | ✅ | ✅ |
-| **Audio Lab DSP, EQ & USB DAC Output** | ✅ | — |
+| **Audio Lab DSP, EQ & 3D Stage** | ✅ (with USB DAC) | ✅ (Audio FX & 3D Stage) |
+| **Playlist Import (Links & CSV)** | ✅ | ✅ |
+| **System Tray, Media Keys & Shortcuts** | — | ✅ |
 | **Privacy Policy & Terms Built-In** | ✅ | ✅ |
 
 ---
@@ -48,11 +50,15 @@ PureWave brings a sleek dark **Vinyl Wave** interface together with **100% clien
 ## Downloads (Releases)
 
 Both the **Android APK** and **Windows Desktop installer (`.exe`)** are available in the **[Releases](https://github.com/nigam-30/PureWave/releases/latest)** section:
-- **Android (`arm64-v8a` / `universal`):** Download the signed `PureWave` **`v10.6.7`** `.apk` (`com.purewave.music`) from **[Releases](https://github.com/nigam-30/PureWave/releases/latest)** (or grab the latest build artifact from **[Actions](https://github.com/nigam-30/PureWave/actions/workflows/purewave-android.yml)**).
-- **Windows (`x64`):** Download **`PureWave Setup 1.0.1.exe`** from **[Releases](https://github.com/nigam-30/PureWave/releases/latest)**.
+- **Android (`arm64-v8a` / `universal`):** Download the signed `PureWave` **`v1.0.3`** `.apk` (`com.purewave.music`, `android-v1.0.3-fix`) from **[Releases](https://github.com/nigam-30/PureWave/releases/latest)** (or grab the latest build artifact from **[Actions](https://github.com/nigam-30/PureWave/actions/workflows/purewave-android.yml)**).
+- **Windows (`x64`):** Download **`PureWave Setup 1.0.3.exe`** from **[Releases](https://github.com/nigam-30/PureWave/releases/latest)**.
+
+> **What's new in v1.0.3:**
+> - **Android:** Renamed exports to `purewave-*`, hid/disabled the fork-blocked Module Store, removed automatic donate/support popups (optional About credits stay intact), and fixed the in-app updater & changelog screen to filter strictly for `android-v*` tags (no more downgrade prompts or Desktop release notes).
+> - **Windows Desktop:** Added Audio FX & 3D Stage, Queue Autoplay Radio, dynamic Home picks, Playlist Import (links & CSV), Shuffle button, ErrorBoundary, `<audio>` error auto-skip, keyboard shortcuts, toast timer fix, local `blob:` cleanup, window state persistence, System Tray (minimize-to-tray), global media keys, and unit tests.
 
 > **Upgrading Android from older `com.mochy.mochymusic` / `.debug` builds:**
-> This release switches to PureWave's own app ID (`com.purewave.music`) and points the in-app updater at `nigam-30/PureWave`. Export a backup from your old app (**Settings → Backup & Restore → Backup**), install PureWave `10.6.7`, restore your backup, and uninstall the old app. Every future update will overwrite in-place automatically.
+> PureWave uses its own app ID (`com.purewave.music`) and points the in-app updater at `nigam-30/PureWave` (`android-v*` releases). Export a backup from your old app (**Settings → Backup & Restore → Backup**), install PureWave **`v1.0.3`**, restore your backup, and uninstall the old app. Every future update will overwrite in-place automatically.
 
 > **Install notes:** Because these are free, unsigned/self-signed open-source builds outside app stores, Windows SmartScreen may show *"Windows protected your PC"* (**More info → Run anyway**) and Android Play Protect may show *"Unrecognized app"* (**More details → Install anyway**).
 
@@ -61,7 +67,7 @@ Both the **Android APK** and **Windows Desktop installer (`.exe`)** are availabl
 cd web-desktop
 npm install
 npm run dev       # Start local web player with built-in dev proxies
-npm run dist:win  # Build Windows NSIS installer (release/PureWave Setup 1.0.1.exe)
+npm run dist:win  # Build Windows NSIS installer (release/PureWave Setup 1.0.3.exe)
 ```
 
 ---
