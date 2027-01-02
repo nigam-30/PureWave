@@ -57,27 +57,14 @@ import kotlinx.coroutines.flow.map
 // on a day monochrome played its fourth and fifteenth songs the sheet comes up, a moment after the player is closed, and whenever someone taps "Support Monochrome"
 @Composable
 fun MonochromeSupportPrompt(playerOpen: () -> Boolean) {
-    val context = LocalContext.current
-    val due by remember(context) {
-        context.dataStore.data.map(MonochromeSupport::isDue).distinctUntilChanged()
-    }.collectAsState(initial = false)
     val asked by MonochromeSupport.asked.collectAsState()
-    val open by remember(playerOpen) { derivedStateOf(playerOpen) }
     var showing by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(asked) {
         if (!asked) return@LaunchedEffect
         MonochromeSupport.asked.value = false
         showing = true
     }
-    LaunchedEffect(due, open) {
-        if (!due || open || showing) return@LaunchedEffect
-        // a breath after the player closes, so it never lands on top of the close animation
-        delay(SettleMs)
-        MonochromeSupport.markShown(context.dataStore)
-        showing = true
-    }
     if (showing) MonochromeSupportSheet(onDismiss = { showing = false })
-    ProviderSupportPrompt(open || showing || due || asked)
 }
 
 @Composable

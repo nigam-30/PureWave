@@ -1045,9 +1045,6 @@ class MainActivity : ComponentActivity() {
                             navController.navigate("developer_space?person=$personIndex")
                         },
                     )
-                    com.mochyy.mochymusic.ui.screens.donate.DonatePromptScheduler(
-                        enabled = setupCompleted && onboardedHere && !forceShowSetup && !finishingSetup && !showModulePackPrompt,
-                    )
                         SetupWizardContainer(
                             isVisible = !setupCompleted || !onboardedHere || forceShowSetup || finishingSetup || showModulePackPrompt,
                             modulePackOnly = showModulePackPrompt && setupCompleted && onboardedHere && !forceShowSetup && !finishingSetup,

@@ -922,16 +922,16 @@ fun ProfileScreen(navController: NavController) {
                                 modifier = Modifier.weight(1f),
                             )
                         }
-                        Spacer(Modifier.height(12.dp))
-                        MascotBannerCard(
-                            mascotRes = R.drawable.mochy_box,
-                            title = stringResource(R.string.profile_module_store),
-                            onClick = {
-                                navController.navigate(
-                                    if (ModuleFeed.FeedUrl.isNotBlank()) ModuleBrowserRoute else "modules",
-                                )
-                            },
-                        )
+                        if (ModuleFeed.FeedUrl.isNotBlank()) {
+                            Spacer(Modifier.height(12.dp))
+                            MascotBannerCard(
+                                mascotRes = R.drawable.mochy_box,
+                                title = stringResource(R.string.profile_module_store),
+                                onClick = {
+                                    navController.navigate(ModuleBrowserRoute)
+                                },
+                            )
+                        }
 
                         val menuState = com.mochyy.mochymusic.ui.component.LocalMenuState.current
                         val rewrapCard = com.mochyy.mochymusic.ui.component.rememberRewrapHero()
