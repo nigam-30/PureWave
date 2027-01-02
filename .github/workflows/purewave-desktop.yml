@@ -29,7 +29,7 @@ jobs:
 
       - name: Build Windows NSIS installer (.exe)
         working-directory: web-desktop
-        run: npm run dist:win
+        run: npm run build && npx electron-builder --win nsis --publish never
 
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4

@@ -20,6 +20,8 @@ app/x86*/
 .gradle-home/
 .gradle-codex/
 build/
+!web-desktop/build/
+!web-desktop/build/icon.ico
 local.properties
 
 # IDE & Editor files
