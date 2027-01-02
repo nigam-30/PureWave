@@ -9,7 +9,7 @@ on:
         options: [ arm64, universal ]
         default: arm64
   push:
-    tags: [ 'purewave-*' ]
+    tags: [ 'android-v*', 'purewave-*' ]
 
 permissions:
   contents: read

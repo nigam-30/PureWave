@@ -60,6 +60,7 @@ import {
   type ParsedPlaylistImport,
 } from './importer';
 import { LegalView } from './LegalView';
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { exportJsonBackup, isNativeIos, openExternalUrl } from './platform';
 import {
   loadAutoplay,
@@ -111,6 +112,10 @@ export function App() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const prefetchedStreamRef = useRef<{ trackId: string; resolved: Awaited<ReturnType<typeof resolveTrackStream>> } | null>(null);
   const fxEngineRef = useRef<AudioFxEngine | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const localUrlsRef = useRef<Set<string>>(new Set());
+  const streamErrorCountRef = useRef<number>(0);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [tab, setTab] = useState<Tab>('home');
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
 
@@ -182,16 +187,48 @@ export function App() {
 
   const showToast = (msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2400);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setToast((cur) => (cur === msg ? null : cur));
+    }, 2400);
   };
 
   useEffect(() => {
-    savePlaylists(playlists);
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      localUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      localUrlsRef.current.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!savePlaylists(playlists)) {
+      showToast('Storage full — could not save playlists.');
+    }
   }, [playlists]);
 
   useEffect(() => {
-    saveLiked(likedTracks);
+    if (!saveLiked(likedTracks)) {
+      showToast('Storage full — could not save liked songs.');
+    }
   }, [likedTracks]);
+
+  useKeyboardShortcuts({
+    audioRef,
+    searchInputRef,
+    currentTrack,
+    queueLength: queue.length,
+    isIos: isNativeIos(),
+    onTogglePlayPause: togglePlayPause,
+    onStepTrack: (delta) => {
+      void stepTrack(delta);
+    },
+    onOpenSearch: () => setTab('search'),
+    onSetVolume: setVolume,
+  });
 
   useEffect(() => {
     saveRecent(recentTracks);
@@ -722,13 +759,15 @@ export function App() {
       const cleanName = file.name.replace(/\.[^.]+$/, '');
       const parts = cleanName.split(' - ');
       const ext = file.name.split('.').pop()?.toUpperCase() || 'AUDIO';
+      const objectUrl = URL.createObjectURL(file);
+      localUrlsRef.current.add(objectUrl);
       added.push({
         id: `local:${Date.now()}:${file.name}`,
         source: 'local',
         title: parts.length > 1 ? parts.slice(1).join(' - ') : cleanName,
         artist: parts.length > 1 ? parts[0] : 'Local File',
         qualityLabel: ext,
-        streamUrl: URL.createObjectURL(file),
+        streamUrl: objectUrl,
       });
     }
     if (added.length > 0) setLocalTracks((prev) => [...added, ...prev]);
@@ -851,11 +890,26 @@ export function App() {
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
         onPlay={() => {
+          streamErrorCountRef.current = 0;
           setIsPlaying(true);
           fxEngineRef.current?.resume();
         }}
         onPause={() => setIsPlaying(false)}
         onEnded={() => stepTrack(1)}
+        onError={() => {
+          if (!currentTrack) return;
+          streamErrorCountRef.current += 1;
+          setIsPlaying(false);
+          setIsLoadingStream(false);
+          if (streamErrorCountRef.current <= 3 && queue.length > 1) {
+            showToast(`Stream failed for "${currentTrack.title}" — skipping to next…`);
+            void stepTrack(1);
+          } else {
+            const msg = `Could not play "${currentTrack.title}". Try another source or search again.`;
+            setPlaybackError(msg);
+            showToast(msg);
+          }
+        }}
       />
 
       <header className="mobile-header">
@@ -1186,6 +1240,7 @@ export function App() {
                 <Search size={18} color="#94a3b8" />
                 <input
                   className="search-input"
+                  ref={searchInputRef}
                   placeholder="Search songs on YouTube Music, Monochrome FLAC & JioSaavn…"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}

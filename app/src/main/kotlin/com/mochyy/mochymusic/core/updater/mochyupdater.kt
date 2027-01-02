@@ -608,9 +608,20 @@ private fun formatGitHubDate(githubDate: String): String = try {
     githubDate
 }
 
+private const val AndroidReleaseTagPrefix = "android-v"
+private const val AndroidBetaTagPrefix = "android-b"
+
+private fun stripVersionPrefix(version: String): String =
+    version
+        .removePrefix(AndroidReleaseTagPrefix)
+        .removePrefix(AndroidBetaTagPrefix)
+        .removePrefix("b")
+        .removePrefix("v")
+        .removePrefix("V")
+
 fun isNewerVersion(latestVersion: String, currentVersion: String): Boolean {
-    val latestVersionClean = latestVersion.removePrefix("b").removePrefix("v")
-    val currentVersionClean = currentVersion.removePrefix("b").removePrefix("v")
+    val latestVersionClean = stripVersionPrefix(latestVersion)
+    val currentVersionClean = stripVersionPrefix(currentVersion)
 
     val latestParts = latestVersionClean.split(".").map { it.toIntOrNull() ?: 0 }
     val currentParts = currentVersionClean.split(".").map { it.toIntOrNull() ?: 0 }
@@ -625,8 +636,8 @@ fun isNewerVersion(latestVersion: String, currentVersion: String): Boolean {
     }
 
     if (latestVersionClean == currentVersionClean) {
-        val latestIsBeta = latestVersion.startsWith("b")
-        val currentIsBeta = currentVersion.startsWith("b")
+        val latestIsBeta = latestVersion.startsWith(AndroidBetaTagPrefix) || latestVersion.startsWith("b")
+        val currentIsBeta = currentVersion.startsWith(AndroidBetaTagPrefix) || currentVersion.startsWith("b")
 
         if (currentIsBeta && !latestIsBeta) return true
     }
@@ -728,9 +739,12 @@ suspend fun checkForUpdate(
             for (i in 0 until releases.length()) {
                 val release = releases.getJSONObject(i)
                 val tagName = release.getString("tag_name")
-                val isBeta = tagName.startsWith("b")
+                val isAndroidStable = tagName.startsWith(AndroidReleaseTagPrefix)
+                val isAndroidBeta = tagName.startsWith(AndroidBetaTagPrefix)
+                // Only inspect dedicated Android releases so Desktop/iOS/legacy tags never trigger bogus updates or notes
+                if (!isAndroidStable && !isAndroidBeta) continue
 
-                if (!isBeta) {
+                if (isAndroidStable) {
                     if (bestStableRelease == null || isNewerVersion(tagName, bestStableRelease.getString("tag_name"))) {
                         bestStableRelease = release
                     }
@@ -747,27 +761,14 @@ suspend fun checkForUpdate(
                 val targetTagName = targetRelease.getString("tag_name")
                 val isNewer = isNewerVersion(targetTagName, currentVersion)
 
-                val currentIsBeta = currentVersion.startsWith("b")
-                val targetIsStable = targetTagName.startsWith("v")
+                val currentIsBeta = currentVersion.startsWith(AndroidBetaTagPrefix) || currentVersion.startsWith("b")
+                val targetIsStable = targetTagName.startsWith(AndroidReleaseTagPrefix)
 
-                val currentClean = currentVersion.removePrefix("b").removePrefix("v")
-                val targetClean = targetTagName.removePrefix("b").removePrefix("v")
-                val isDifferentVersion = currentClean != targetClean
-
-                var shouldShow = isNewer
-                if (!shouldShow && !betaEnabled) {
-
-                    if (currentIsBeta && targetIsStable) {
-                        shouldShow = true
-                    } else if (isDifferentVersion && targetIsStable) {
-
-                        shouldShow = true
-                    }
-                }
+                val shouldShow = isNewer || (!betaEnabled && currentIsBeta && targetIsStable)
 
                 if (shouldShow) {
                     val tagWithPrefix = targetRelease.getString("tag_name")
-                    val displayTag = tagWithPrefix
+                    val displayTag = "v" + stripVersionPrefix(tagWithPrefix)
 
                     val changelogList = mutableListOf<ChangelogSection>()
                     var description: String? = null

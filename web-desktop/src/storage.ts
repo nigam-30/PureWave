@@ -89,11 +89,12 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-function writeJson<T>(key: string, value: T): void {
+function writeJson<T>(key: string, value: T): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // ignore storage quota errors
+    return false;
   }
 }
 
@@ -109,16 +110,16 @@ export function loadPlaylists(): Playlist[] {
   ]);
 }
 
-export function savePlaylists(playlists: Playlist[]): void {
-  writeJson(KEYS.playlists, playlists);
+export function savePlaylists(playlists: Playlist[]): boolean {
+  return writeJson(KEYS.playlists, playlists);
 }
 
 export function loadLiked(): Track[] {
   return readJson<Track[]>(KEYS.liked, []);
 }
 
-export function saveLiked(tracks: Track[]): void {
-  writeJson(KEYS.liked, tracks);
+export function saveLiked(tracks: Track[]): boolean {
+  return writeJson(KEYS.liked, tracks);
 }
 
 export function loadRecent(): Track[] {

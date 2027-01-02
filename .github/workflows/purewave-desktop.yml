@@ -1,0 +1,39 @@
+name: PureWave Desktop EXE (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: [ 'purewave-desktop-*', 'V*' ]
+
+permissions:
+  contents: read
+
+jobs:
+  build_windows_exe:
+    name: Build PureWave Windows Installer (.exe)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web-desktop/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web-desktop
+        run: npm ci
+
+      - name: Build Windows NSIS installer (.exe)
+        working-directory: web-desktop
+        run: npm run dist:win
+
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: purewave-windows-x64-exe
+          path: web-desktop/release/*.exe
+          retention-days: 30

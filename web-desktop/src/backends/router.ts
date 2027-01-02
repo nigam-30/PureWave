@@ -12,7 +12,7 @@ function normalize(text: string): string {
     .trim();
 }
 
-function pickBestMatch(target: Track, candidates: Track[]): Track | null {
+export function pickBestMatch(target: Track, candidates: Track[]): Track | null {
   if (candidates.length === 0) return null;
   const targetTitle = normalize(target.title);
   const targetArtist = normalize(target.artist.split(',')[0] || '');
