@@ -85,8 +85,12 @@ fun parseFullVersion(text: String): FullVersion {
 
 private const val CacheTtlMillis = 15L * 60L * 1000L
 
-// older releases in this repo are the app under its old ids (musicfy, then com.mochyy.mochymusic), so updating or "downgrading" to one would add a second app instead
-private val FirstReleaseWithThisId = FullVersion(major = 10, minor = 0, patch = 0)
+// Dedicated tag prefixes for PureWave Android releases so Desktop/iOS/legacy 10.x releases are never mixed in.
+private const val AndroidStableTagPrefix = "android-v"
+private const val AndroidBetaTagPrefix = "android-b"
+
+// Starting with PureWave Android v1.0.3 (appId com.purewave.music).
+private val FirstReleaseWithThisId = FullVersion(major = 1, minor = 0, patch = 3)
 
 /** A release with the version it was parsed to, so it can be compared without parsing again. */
 private class ParsedRelease(val version: FullVersion, val release: GithubRelease)
@@ -163,8 +167,9 @@ private suspend fun fetchReleases(): Result<List<ParsedRelease>> = withContext(D
                 if (release.optBoolean("draft", false)) continue
 
                 val tag = release.optString("tag_name").orEmpty()
+                if (!tag.startsWith(AndroidStableTagPrefix) && !tag.startsWith(AndroidBetaTagPrefix)) continue
                 val title = release.optString("name").orEmpty().ifBlank { tag }
-                val fullVer = parseFullVersion("$title $tag")
+                val fullVer = parseFullVersion("$tag $title")
 
                 if (fullVer.major == 0 && fullVer.minor == 0 && fullVer.patch == 0) continue
                 if (fullVer.copy(buildNumber = 0) < FirstReleaseWithThisId) continue

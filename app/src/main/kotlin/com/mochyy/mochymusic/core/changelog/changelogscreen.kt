@@ -226,7 +226,7 @@ fun ChangelogScreen(
                 for (i in 0 until array.length()) {
                     val obj = array.getJSONObject(i)
                     val tagName = obj.getString("tag_name")
-                    if (!tagName.startsWith("v", ignoreCase = true)) continue
+                    if (!tagName.startsWith("android-v", ignoreCase = true)) continue
 
                     val name = obj.optString("name", tagName)
                     val publishedAt = obj.getString("published_at")
